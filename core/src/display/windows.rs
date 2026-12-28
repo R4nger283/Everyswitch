@@ -104,7 +104,7 @@ pub fn restore(device: &str) {
 }
 
 /// Turns the screen off. Moving the mouse or pressing a key brings it back.
-pub fn turn_off() {
+pub fn turn_off() -> Result<()> {
     const OFF: isize = 2;
     std::thread::spawn(|| {
         // A short wait, so that the click itself doesn't wake the screen again.
@@ -112,6 +112,7 @@ pub fn turn_off() {
         let command = WPARAM(SC_MONITORPOWER as usize);
         unsafe { SendMessageTimeoutW(GetShellWindow(), WM_SYSCOMMAND, command, LPARAM(OFF), SMTO_ABORTIFHUNG, 1000, None) };
     });
+    Ok(())
 }
 
 /// The names written on the monitors, by device.

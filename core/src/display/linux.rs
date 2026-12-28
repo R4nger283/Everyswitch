@@ -209,7 +209,10 @@ fn name_in_edid(edid: &[u8]) -> Option<String> {
 }
 
 /// Turns the screen off. Moving the mouse or pressing a key brings it back.
-pub fn turn_off() {
+pub fn turn_off() -> Result<()> {
+    if is_wayland() && !has_kscreen() && !mutter::is_there() {
+        return Err(Error::new(t!("Your system doesn't offer this")));
+    }
     std::thread::spawn(|| {
         // A short wait, so that the click itself doesn't wake the screen again.
         std::thread::sleep(Duration::from_millis(700));
@@ -218,9 +221,10 @@ pub fn turn_off() {
         } else if has_kscreen() {
             let _ = output(quiet("kscreen-doctor").args(["--dpms", "off"]));
         } else {
-            mutter::turn_off();
+            let _ = mutter::turn_off_for_a_while();
         }
     });
+    Ok(())
 }
 
 fn turn_off_x11() -> std::result::Result<(), Box<dyn std::error::Error>> {

@@ -56,7 +56,8 @@ function adapterPanel(adapter, { dnsOptions, dnsRedirected }, read) {
   const chooseDns = async (option) => {
     if (option === "own") return undefined;
     const done = await act(call("set_dns", { adapter: id, option }));
-    if (done) read();
+    // On Linux the adapter gets its address again as well.
+    if (done) setTimeout(read, linux ? 1500 : 0);
     return done;
   };
   return panel(

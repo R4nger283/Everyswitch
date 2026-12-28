@@ -135,7 +135,7 @@ pub fn ping(address: Ipv4Addr) -> Option<u32> {
     unsafe {
         let socket = libc::socket(libc::AF_INET, libc::SOCK_DGRAM | libc::SOCK_CLOEXEC, libc::IPPROTO_ICMP);
         if socket < 0 {
-            return None;
+            return ping_of_the_system(address);
         }
         let mut target: libc::sockaddr_in = std::mem::zeroed();
         target.sin_family = libc::AF_INET as u16;
@@ -165,6 +165,14 @@ pub fn ping(address: Ipv4Addr) -> Option<u32> {
         libc::close(socket);
         (heard >= 8 && answer[0] == 0).then(|| start.elapsed().max(Duration::from_millis(1)).as_millis() as u32)
     }
+}
+
+/// Some systems, like Ubuntu, only let their own program do it.
+fn ping_of_the_system(address: Ipv4Addr) -> Option<u32> {
+    // `64 bytes from 1.1.1.1: icmp_seq=1 ttl=57 time=40.1 ms`
+    let answer = output(quiet("ping").args(["-n", "-c", "1", "-W", "2", &address.to_string()])).ok()?;
+    let time: f64 = answer.split_once("time=")?.1.split_whitespace().next()?.parse().ok()?;
+    Some(time.round().max(1.0) as u32)
 }
 
 // ---- which program is connected where ------------------------------------------------------

@@ -468,8 +468,8 @@ async fn restore_mode(device: String) -> Result<()> {
 }
 
 #[tauri::command]
-fn turn_off_screen() {
-    display::turn_off();
+async fn turn_off_screen() -> Result<()> {
+    background(display::turn_off).await
 }
 
 // ---- power ---------------------------------------------------------------------------------

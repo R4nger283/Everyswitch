@@ -1,6 +1,7 @@
 //! The window manager of GNOME. Cinnamon's Muffin is a copy of it under another name.
 
 use std::collections::HashMap;
+use std::time::Duration;
 
 use zbus::blocking::Proxy;
 use zbus::zvariant::{OwnedValue, Value};
@@ -30,6 +31,15 @@ fn config() -> Result<Proxy<'static>> {
     let (service, path) = match desktop() {
         Desktop::Cinnamon => ("org.cinnamon.Muffin.DisplayConfig", "/org/cinnamon/Muffin/DisplayConfig"),
         _ => ("org.gnome.Mutter.DisplayConfig", "/org/gnome/Mutter/DisplayConfig"),
+    };
+    object(session_bus()?, service, path, service)
+}
+
+/// Knows how long nobody has touched the mouse or a key.
+fn idle_monitor() -> Result<Proxy<'static>> {
+    let (service, path) = match desktop() {
+        Desktop::Cinnamon => ("org.cinnamon.Muffin.IdleMonitor", "/org/cinnamon/Muffin/IdleMonitor/Core"),
+        _ => ("org.gnome.Mutter.IdleMonitor", "/org/gnome/Mutter/IdleMonitor/Core"),
     };
     object(session_bus()?, service, path, service)
 }
@@ -130,9 +140,24 @@ fn rearrange<'a>(
     parts.iter().map(part).collect()
 }
 
-pub fn turn_off() {
+/// Turns the screen off until somebody touches the mouse or a key. The desktop only wakes screens that it has turned
+/// off itself, so that is our work here.
+pub fn turn_off_for_a_while() -> Result<()> {
+    const ON: i32 = 0;
     const OFF: i32 = 3;
-    let _ = config().and_then(|config| Ok(config.set_property("PowerSaveMode", OFF)?));
+    let (config, idle) = (config()?, idle_monitor()?);
+    let idle_time = || idle.call::<_, _, u64>("GetIdletime", &());
+    // Without this answer the screen would stay black.
+    let mut before = idle_time()?;
+    config.set_property("PowerSaveMode", OFF)?;
+    while let Ok(now) = idle_time()
+        && now >= before
+        && config.get_property("PowerSaveMode").is_ok_and(|mode: i32| mode == OFF)
+    {
+        before = now;
+        std::thread::sleep(Duration::from_millis(150));
+    }
+    Ok(config.set_property("PowerSaveMode", ON)?)
 }
 
 #[cfg(test)]

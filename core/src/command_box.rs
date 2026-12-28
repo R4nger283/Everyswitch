@@ -412,7 +412,7 @@ pub fn run(command: Command) -> Result<Option<String>> {
             let text = if power::cancel()? { t!("The timer is canceled") } else { t!("No timer was running") };
             return Ok(Some(text));
         }
-        Command::ScreenOff => display::turn_off(),
+        Command::ScreenOff => display::turn_off()?,
         Command::Media { button } => media::press(button)?,
         Command::OpenApp { id } => apps::open(&id)?,
         Command::CloseProgram { id } => {
