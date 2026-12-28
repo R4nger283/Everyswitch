@@ -5,21 +5,19 @@
 
 mod common;
 
-use std::process::{Child, Stdio};
 use std::time::{Duration, Instant};
 
 use common::own_data_folder;
-use everyswitch_core::operation::{self, Action, RegistryChange};
-use everyswitch_core::registry::{self, Key, Root, Value};
-use everyswitch_core::startup::Source;
+use everyswitch_core::operation::{self, Action};
 use everyswitch_core::*;
 
-fn change(path: &str, name: &str, value: Option<Value>) -> RegistryChange {
-    RegistryChange { root: Root::User, path: path.into(), name: name.into(), value }
-}
-
+#[cfg(windows)]
 #[test]
 fn registry_change_and_undo() {
+    use operation::{Own, RegistryChange};
+    use registry::{Key, Root, Value};
+    let change =
+        |path: &str, name: &str, value| RegistryChange { root: Root::User, path: path.into(), name: name.into(), value };
     own_data_folder();
     const PATH: &str = r"Software\EveryswitchTest";
     registry::delete_user_tree(PATH).unwrap();
@@ -36,12 +34,15 @@ fn registry_change_and_undo() {
         change(PATH, "text", Some(Value::text("yeni ğüş"))),
         change(PATH, "bytes", None),
     ];
-    let entry = operation::run("test ğüş", vec![Action::Registry { values, announce: Default::default() }]).unwrap();
+    let entry =
+        operation::run("test ğüş", vec![Action::Own(Own::Registry { values, announce: Default::default() })]).unwrap();
     assert_eq!(key.dword("number"), Some(u32::MAX));
     assert_eq!(key.dword("new"), Some(1));
     assert_eq!(key.text("text").as_deref(), Some("yeni ğüş"));
     assert!(key.get("bytes").is_none());
-    assert!(history::lines().iter().any(|line| line.id == entry.id && line.can_undo && !line.undone && line.title == "test ğüş"));
+    assert!(
+        history::lines().iter().any(|line| line.id == entry.id && line.can_undo && !line.undone && line.title == "test ğüş")
+    );
 
     operation::undo(&entry.id).unwrap();
     assert_eq!(key.dword("number"), Some(7));
@@ -83,13 +84,9 @@ fn settings_and_scenes_are_kept() {
     assert!(scenes::list().is_empty() && scenes::apply("Oyun").is_err());
 }
 
-fn harmless_process() -> Child {
-    win::hidden("ping").args(["-n", "60", "127.0.0.1"]).stdout(Stdio::null()).spawn().unwrap()
-}
-
 #[test]
 fn freeze_and_end_a_process() {
-    let mut child = harmless_process();
+    let mut child = common::harmless().spawn().unwrap();
     let pid = child.id();
     let started = processes::started(pid).unwrap();
     processes::set_priority(pid, processes::Priority::BelowNormal).unwrap();
@@ -107,7 +104,7 @@ fn freeze_and_end_a_process() {
     processes::terminate(pid, started - 3_600_000).unwrap();
     assert!(child.try_wait().unwrap().is_none(), "a different process of the same number was ended");
     processes::terminate(pid, started).unwrap();
-    assert!(child.try_wait().unwrap().is_some());
+    child.wait().unwrap();
     assert_eq!(processes::started(pid), None);
     // It is gone already, and that is fine.
     processes::terminate(pid, started).unwrap();
@@ -115,19 +112,22 @@ fn freeze_and_end_a_process() {
 }
 
 #[test]
-fn windows_itself_is_never_ended() {
+fn the_system_itself_is_never_ended() {
     let list = processes::list().unwrap();
-    for name in ["csrss.exe", "wininit.exe", "System"] {
+    for name in common::VITAL.into_iter().filter(|name| *name != "lsass.exe") {
         let process = list.iter().find(|p| p.name == name).unwrap();
         // The refusal has to come before anything is tried.
         let error = processes::terminate(process.pid, process.started).unwrap_err();
-        assert!(error.code == 1 || error.code == 5, "{name}: {error}");
+        assert!(error.code == 1 || error.code == error::DENIED, "{name}: {error}");
     }
 }
 
+#[cfg(windows)]
 #[test]
 #[ignore = "adds a startup entry of its own for a moment"]
 fn startup_switch() {
+    use registry::{Key, Root, Value};
+    use startup::Source;
     own_data_folder();
     const NAME: &str = "EveryswitchTest";
     let run = Key::create(Root::User, r"Software\Microsoft\Windows\CurrentVersion\Run").unwrap();
@@ -137,7 +137,8 @@ fn startup_switch() {
     run.set(NAME, &Value::text(&format!("\"{}\" no-such-thing", program.display()))).unwrap();
 
     let result = std::panic::catch_unwind(|| {
-        let approved = Key::open(Root::User, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run").unwrap();
+        let approved =
+            Key::open(Root::User, r"Software\Microsoft\Windows\CurrentVersion\Explorer\StartupApproved\Run").unwrap();
         assert!(startup::is_enabled(Source::UserRegistry, NAME).unwrap(), "on without a mark");
         let off = Action::Startup { source: Source::UserRegistry, id: NAME.into(), enabled: false, admin: false };
         let entry = operation::run("test", vec![off]).unwrap();
@@ -146,7 +147,7 @@ fn startup_switch() {
         // The same bytes that Task Manager writes: 03 and the time.
         assert_eq!((mark.len(), mark[0]), (12, 3));
         let time = u64::from_le_bytes(mark[4..].try_into().unwrap());
-        assert!((win::unix_ms(time) - win::now_ms()).abs() < 60_000);
+        assert!((win::unix_ms(time) - time::now_ms()).abs() < 60_000);
         let item = startup::list().into_iter().find(|item| item.id == NAME).unwrap();
         assert!(!item.enabled && item.program == Some(program.to_string_lossy().into_owned()));
         operation::undo(&entry.id).unwrap();
@@ -157,24 +158,61 @@ fn startup_switch() {
     result.unwrap();
 }
 
+/// The file of the system stays as it is; one of the user with the same name switches it off.
+#[cfg(target_os = "linux")]
+#[test]
+#[ignore = "adds a startup entry of its own for a moment"]
+fn startup_switch() {
+    use startup::Source;
+    own_data_folder();
+    const NAME: &str = "everyswitch-test.desktop";
+    let file = linux::config_home().join("autostart").join(NAME);
+    std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+    let text = "[Desktop Entry]\nType=Application\nName=Everyswitch test\nExec=true\n";
+    std::fs::write(&file, text).unwrap();
+    let result = std::panic::catch_unwind(|| {
+        let find = || startup::list().into_iter().find(|item| item.id == NAME).unwrap();
+        assert!(find().enabled && find().source == Source::UserFolder);
+        let off = Action::Startup { source: Source::UserFolder, id: NAME.into(), enabled: false, admin: false };
+        let entry = operation::run("test", vec![off]).unwrap();
+        assert!(!find().enabled && !startup::is_enabled(Source::UserFolder, NAME).unwrap());
+        operation::undo(&entry.id).unwrap();
+        assert!(find().enabled && startup::is_enabled(Source::UserFolder, NAME).unwrap());
+    });
+    std::fs::remove_file(&file).unwrap();
+    result.unwrap();
+}
+
 /// Writes what is there already, so nobody notices.
 #[test]
 #[ignore = "writes the current settings again"]
 fn same_values_again() {
     use input::Number;
-    let plan = power::active_plan().unwrap();
-    power::select_plan(&plan).unwrap();
-    assert_eq!(power::active_plan().unwrap(), plan);
+    // Windows has all of this. On Linux it depends on the desktop.
+    let is_there = |found: bool| assert!(found || cfg!(not(windows)));
+    let plan = power::active_plan();
+    is_there(plan.is_ok());
+    if let Ok(plan) = plan {
+        power::select_plan(&plan).unwrap();
+        assert_eq!(power::active_plan().unwrap(), plan);
+    }
     for display in [true, false] {
-        let minutes = power::timeout(display).unwrap();
-        power::set_timeout(display, minutes).unwrap();
-        assert_eq!(power::timeout(display).unwrap(), minutes);
+        let minutes = power::timeout(display);
+        is_there(minutes.is_ok());
+        if let Ok(minutes) = minutes {
+            power::set_timeout(display, minutes).unwrap();
+            assert_eq!(power::timeout(display).unwrap(), minutes);
+        }
     }
     for number in Number::ALL {
-        let value = input::number(number).unwrap();
-        input::set_number(number, value).unwrap();
-        assert_eq!(input::number(number).unwrap(), value, "{number:?}");
+        let value = input::number(number);
+        is_there(value.is_ok());
+        if let Ok(value) = value {
+            input::set_number(number, value).unwrap();
+            assert_eq!(input::number(number).unwrap(), value, "{number:?}");
+        }
     }
+    #[cfg(windows)]
     for switch in [input::Switch::Animations, input::Switch::MouseAcceleration, input::Switch::StickyKeys] {
         let on = input::switch(switch).unwrap();
         input::set_switch(switch, on).unwrap();
@@ -238,10 +276,12 @@ fn shutdown_timer() {
     let replaced = power::scheduled();
     let cancelled = power::cancel();
     // Windows itself says that nothing is left: "No shutdown is in progress".
-    let windows = win::hidden("shutdown").arg("/a").stderr(Stdio::null()).status().unwrap();
+    #[cfg(windows)]
+    let windows = win::hidden("shutdown").arg("/a").stderr(std::process::Stdio::null()).status().unwrap();
     assert_eq!(found.map(|s| s.time), Some(first.time));
     assert_eq!(replaced.map(|s| s.time), Some(second.unwrap().time));
     assert!(cancelled.unwrap());
+    #[cfg(windows)]
     assert_eq!(windows.code(), Some(1116));
     assert!(power::scheduled().is_none() && !power::cancel().unwrap());
 }
@@ -251,7 +291,8 @@ fn shutdown_timer() {
 fn a_mode_nobody_keeps_goes_away() {
     let monitor = display::monitors().unwrap().into_iter().find(|monitor| monitor.main).unwrap();
     let (device, before) = (monitor.device, monitor.current);
-    let same_size = |mode: &&display::Mode| (mode.width, mode.height) == (before.width, before.height) && mode.hz != before.hz;
+    let same_size =
+        |mode: &&display::Mode| (mode.width, mode.height) == (before.width, before.height) && mode.hz != before.hz;
     let Some(other) = monitor.modes.iter().find(same_size) else { return };
     assert_eq!(display::saved_mode(&device).unwrap(), before, "a game or somebody else is using a mode of its own");
 
@@ -281,10 +322,12 @@ fn same_sound_devices_again() {
 }
 
 /// The window around a Store app belongs to Windows, so finding the app behind it needs some care.
+#[cfg(windows)]
 #[test]
 #[ignore = "opens the calculator for a few seconds"]
 fn open_and_close_a_store_app() {
-    let find = || open_windows::list().into_iter().find(|w| w.path.as_ref().is_some_and(|path| path.contains("WindowsCalculator")));
+    let find =
+        || open_windows::list().into_iter().find(|w| w.path.as_ref().is_some_and(|path| path.contains("WindowsCalculator")));
     let wait_until = |done: &dyn Fn() -> bool| {
         (0..50).any(|_| {
             std::thread::sleep(Duration::from_millis(200));
@@ -299,7 +342,11 @@ fn open_and_close_a_store_app() {
     std::thread::sleep(Duration::from_secs(8));
     // Asleep by now, and still the same program.
     let asleep = find().map(|window| (window.pid, window.minimized));
-    let program = processes::programs().unwrap().into_iter().find(|program| program.processes.iter().any(|p| p.pid == window.pid)).unwrap();
+    let program = processes::programs()
+        .unwrap()
+        .into_iter()
+        .find(|program| program.processes.iter().any(|p| p.pid == window.pid))
+        .unwrap();
     println!("{} {:?} {}", program.name, program.kind, window.title);
     let pids: Vec<u32> = program.processes.iter().map(|p| p.pid).collect();
     let asked = processes::close_gently(&pids);

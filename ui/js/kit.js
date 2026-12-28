@@ -1,5 +1,18 @@
 // What every page is made of: texts, numbers and elements.
 
+import { SIGNS } from "./signs.js";
+
+// ---- where we are ----------------------------------------------------------------------------
+
+/** Whether this is Linux and not Windows. */
+export let linux = false;
+let elevated = false;
+
+export function settle(app) {
+  linux = app.system === "linux";
+  elevated = app.elevated;
+}
+
 // ---- texts and numbers -----------------------------------------------------------------------
 
 let language = "en";
@@ -77,72 +90,33 @@ export function add(element, ...children) {
   return element;
 }
 
-/** Signs from the icon font of Windows. */
-const GLYPHS = {
-  accept: "\uE8FB",
-  add: "\uE710",
-  apps: "\uE71D",
-  back: "\uE72B",
-  bolt: "\uE945",
-  brightness: "\uE706",
-  cancel: "\uE711",
-  delete: "\uE74D",
-  devices: "\uE772",
-  disk: "\uEDA2",
-  down: "\uE70D",
-  faders: "\uE9E9",
-  file: "\uE8A5",
-  folder: "\uE8B7",
-  gears: "\uE9F5",
-  globe: "\uE774",
-  history: "\uE81C",
-  lock: "\uE72E",
-  microphone: "\uE720",
-  microphoneOff: "\uF781",
-  minimize: "\uE921",
-  monitor: "\uE7F4",
-  moon: "\uE708",
-  mute: "\uE74F",
-  next: "\uE893",
-  out: "\uE8A7",
-  paint: "\uE771",
-  pause: "\uE769",
-  pin: "\uE718",
-  play: "\uE768",
-  power: "\uE7E8",
-  previous: "\uE892",
-  prompt: "\uE756",
-  pulse: "\uE9D9",
-  restart: "\uE72C",
-  right: "\uE76C",
-  search: "\uE721",
-  settings: "\uE713",
-  shield: "\uEA18",
-  signOut: "\uF3B1",
-  speaker: "\uE7F5",
-  stop: "\uE71A",
-  undo: "\uE7A7",
-  unpin: "\uE77A",
-  volume: "\uE767",
-  warning: "\uE7BA",
-};
+const DRAWING = "http://www.w3.org/2000/svg";
+/** Signs that point somewhere. Where people read from right to left they point the other way. */
+const POINTING = ["back", "right", "undo", "out", "signOut"];
 
-export const glyph = (name) => h("span", { class: "glyph", "aria-hidden": "true" }, GLYPHS[name]);
+export function glyph(name) {
+  const sign = document.createElementNS(DRAWING, "svg");
+  sign.setAttribute("class", POINTING.includes(name) ? "glyph pointing" : "glyph");
+  sign.setAttribute("viewBox", "0 0 20 20");
+  sign.setAttribute("aria-hidden", "true");
+  const path = document.createElementNS(DRAWING, "path");
+  path.setAttribute("d", SIGNS[name]);
+  sign.append(path);
+  return sign;
+}
 
 /** The icon of a program, a file or a Start menu entry. A plain sign when it has none. */
 export function picture(source, otherwise = "apps") {
   if (!source) return h("span", { class: "picture" }, glyph(otherwise));
   const image = h("img", { class: "picture", alt: "", loading: "lazy", decoding: "async" });
   image.addEventListener("error", () => image.replaceWith(picture(null, otherwise)));
-  image.src = `http://icon.localhost/${encodeURIComponent(source)}`;
+  image.src = `${linux ? "icon://localhost" : "http://icon.localhost"}/${encodeURIComponent(source)}`;
   return image;
 }
 
 /** Shows that a change will ask for the approval of an administrator. */
-let elevated = false;
-export const setElevated = (is) => (elevated = is);
 export const shield = (needed = true) =>
-  needed && !elevated && h("span", { class: "shield", title: t("Windows will ask for your approval") }, glyph("shield"));
+  needed && !elevated && h("span", { class: "shield", title: t("The system will ask for your approval") }, glyph("shield"));
 
 // ---- controls --------------------------------------------------------------------------------
 

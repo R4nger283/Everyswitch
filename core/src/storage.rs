@@ -1,4 +1,5 @@
-//! The app's own files in `%LOCALAPPDATA%\io.github.r4nger283.everyswitch`. The uninstaller knows this folder too.
+//! The app's own files in the folder `io.github.r4nger283.everyswitch`: below `%LOCALAPPDATA%` on Windows, where the
+//! uninstaller knows it too, and below `~/.local/share` on Linux.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -7,17 +8,26 @@ use std::sync::OnceLock;
 
 use serde::Serialize;
 use serde::de::DeserializeOwned;
-use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
 
-use crate::{Result, win};
+use crate::Result;
 
 static FOLDER: OnceLock<PathBuf> = OnceLock::new();
+
+#[cfg(windows)]
+fn base() -> PathBuf {
+    crate::win::folder(&windows::Win32::UI::Shell::FOLDERID_LocalAppData)
+}
+
+#[cfg(target_os = "linux")]
+fn base() -> PathBuf {
+    crate::linux::data_home()
+}
 
 pub fn folder() -> &'static Path {
     FOLDER.get_or_init(|| {
         let path = match std::env::var_os("EVERYSWITCH_DATA") {
             Some(custom) if !custom.is_empty() => PathBuf::from(custom),
-            _ => win::folder(&FOLDERID_LocalAppData).join("io.github.r4nger283.everyswitch"),
+            _ => base().join("io.github.r4nger283.everyswitch"),
         };
         let _ = fs::create_dir_all(&path);
         path

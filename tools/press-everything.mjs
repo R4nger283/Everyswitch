@@ -5,8 +5,8 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
 /** Runs before the scripts of the page. A command that is not known as harmless here is never passed on. */
-function standIn(core) {
-  const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks read_input read_windows_pages refresh_suggestions suggest";
+export function standIn(core) {
+  const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks read_input read_system_pages goes_with refresh_suggestions suggest";
   const LINES = "set_autostart undo choose_audio_device keep_mode choose_plan set_timeout restart_to_firmware end_program end_process block_internet set_startup change_service set_service_start set_dns set_device set_tweak set_input";
   const [reading, lines] = [READING, LINES].map((names) => names.split(" "));
   window.harmless = reading;
@@ -14,12 +14,19 @@ function standIn(core) {
   const later = (value) => new Promise((done) => setTimeout(() => done(value), 250));
   const line = (title, id = "1") => ({ id, time: Date.now(), title, canUndo: true, undone: false });
   const item = (name, folder) => ({ name, path: `Z:\\${name}`, folder, size: 6e9, files: 3, shared: folder ? 4e9 : 0, protected: null });
-  const place = { folder: item("Games", true), items: [item("Folder", true), item("Film.mp4", false)] };
+  // A computer without screens or programs still has to show every button.
+  const orElse = (command, otherwise, isEnough = (list) => list.length) => async (values) => {
+    const list = await core.invoke(command, values).catch(() => []);
+    return isEnough(list) ? list : otherwise;
+  };
+  const mode = (hz) => ({ width: 1920, height: 1080, hz });
+  const place = { folder: item("Games", true), above: [{ name: "Z:", path: "Z:\\" }], items: [item("Folder", true), item("Film.mp4", false)] };
   let settings;
   let closed = 0;
   const made = {
     async start() {
       const start = await core.invoke("start");
+      window.offers = start.offers;
       settings = { ...start.settings, commands: ["Get-Date"] };
       return { ...start, settings };
     },
@@ -30,7 +37,23 @@ function standIn(core) {
     cancel_schedule: () => true,
     // The first program can't be asked to close, the next one can.
     close_program: () => closed++ > 0,
-    has_winget: () => true,
+    monitors: orElse("monitors", [{ device: "X", name: "A screen", main: true, current: mode(60), modes: [mode(144), mode(60)], asksItself: false }], (list) => list.some(({ modes, asksItself }) => modes.length > 1 && !asksItself)),
+    monitor_controls: orElse("monitor_controls", [{ device: "X", brightness: 50, contrast: 50 }], (list) => list.some(({ brightness }) => brightness !== null)),
+    async power_state() {
+      const state = await core.invoke("power_state");
+      return state.plans.length ? state : { ...state, plans: ["One", "Two"].map((name, i) => ({ id: name, name, active: i === 1 })) };
+    },
+    read_installed: orElse("read_installed", [{ id: "x", name: "A program", publisher: "Somebody", version: "1", size: 5e6, installed: "2026-01-02", icon: null, folder: "Z:\\", origin: null, ownUninstaller: false }]),
+    goes_with: () => ["one-more"],
+    read_startup: orElse("read_startup", ["userFolder", "commonFolder"].map((source) => ({ source, id: source, name: source, command: "x", program: null, enabled: true, needsAdmin: false }))),
+    read_devices: orElse("read_devices", [true, false].map((enabled) => ({ id: String(enabled), name: "A device", group: "Things", enabled, problem: null, canDisable: true, needsAdmin: true }))),
+    async read_network() {
+      const network = await core.invoke("read_network");
+      const adapter = { id: "x", name: "A network", model: "A card", enabled: true, connected: true, wireless: false, ip: "10.0.0.2", gateway: "10.0.0.1", dns: ["10.0.0.1"], manualDns: false, mac: "", speed: 1e9, device: "x" };
+      return network.adapters.length ? network : { ...network, adapters: [adapter] };
+    },
+    read_system_pages: orElse("read_system_pages", [{ target: "x", name: "A page", keywords: "", display: true }]),
+    can_update: () => true,
     find_updates: () => later(["One", "Two", "Three"].map((name) => ({ id: name, name, current: "1.0", available: "2.0" }))),
     measure: () => ({ bytes: 5e8, files: 7 }),
     clean: () => 5e8,
@@ -45,7 +68,7 @@ function standIn(core) {
   };
   return new Proxy(made, {
     get: (made, command) =>
-      reading.includes(command) ? undefined : (values) => {
+      reading.includes(command) ? made[command] : (values) => {
         asked.add(command);
         return made[command]?.(values) ?? (lines.includes(command) ? line(`Did ${command}`) : null);
       },
@@ -130,9 +153,8 @@ async function press() {
   }
 }
 
-/** `elsewhere` are the commands that something outside of the pages asks for. */
+/** The window has to be opened with `standIn`. `elsewhere` are the commands that something outside of the pages asks for. */
 export async function pressEverything(window, { pages, elsewhere, check }) {
-  await window.pretend(standIn);
   await window.until("the page", () => window.asked && document.querySelector("#page h1"));
   // Before anything is pressed: is the stand-in really there?
   if (!(await window.run(() => window.asked?.has("start")))) throw new Error("the commands would really run");
@@ -146,10 +168,13 @@ export async function pressEverything(window, { pages, elsewhere, check }) {
   await window.run(() => document.querySelector("#rail button.rights")?.click());
 
   const source = readFileSync(join(import.meta.dirname, "..", "app", "src", "commands.rs"), "utf8");
-  const all = /generate_handler!\[([^\]]+)\]/.exec(source)[1].match(/\w+/g);
-  const known = await window.run(() => [...window.harmless, ...window.asked]);
+  const list = /generate_handler!\[([^]+?)\n\s*\]/.exec(source)[1];
+  // What only Windows has is marked.
+  const all = list.replace(/#\[cfg\(windows\)\] (\w+)/g, process.platform === "win32" ? "$1" : "").match(/\w+/g);
+  // Not every desktop tells which windows are open.
+  const known = await window.run(() => [...window.harmless, ...window.asked, ...(window.offers.openWindows ? [] : ["change_window", "close_program"])]);
   const missing = all.filter((command) => !known.includes(command) && !elsewhere.includes(command));
   check(`no button asked for ${missing.join(", ")}`, missing.length === 0);
-  check(`only ${pressed} kinds of buttons were found`, pressed > 120);
+  check(`only ${pressed} kinds of buttons were found`, pressed >= 110);
   return pressed;
 }

@@ -3,8 +3,9 @@
 use serde::{Deserialize, Serialize};
 use windows::Win32::Foundation::{ERROR_FILE_NOT_FOUND, ERROR_MORE_DATA, ERROR_PATH_NOT_FOUND, ERROR_SUCCESS};
 use windows::Win32::System::Registry::{
-    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS, REG_VALUE_TYPE,
-    RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW, RegQueryValueExW, RegSetValueExW,
+    HKEY, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE, REG_OPTION_NON_VOLATILE, REG_SAM_FLAGS,
+    REG_VALUE_TYPE, RegCreateKeyExW, RegDeleteTreeW, RegDeleteValueW, RegEnumKeyExW, RegEnumValueW, RegOpenKeyExW,
+    RegQueryValueExW, RegSetValueExW,
 };
 use windows::core::{HSTRING, Owned, PWSTR};
 
@@ -85,7 +86,9 @@ impl Key {
     pub fn open_for_writing(root: Root, path: &str) -> Result<Option<Self>> {
         match Self::open_with(root.handle(), path, KEY_READ | KEY_WRITE) {
             Ok(key) => Ok(Some(key)),
-            Err(error) if error.code == ERROR_FILE_NOT_FOUND.0 as i32 || error.code == ERROR_PATH_NOT_FOUND.0 as i32 => Ok(None),
+            Err(error) if error.code == ERROR_FILE_NOT_FOUND.0 as i32 || error.code == ERROR_PATH_NOT_FOUND.0 as i32 => {
+                Ok(None)
+            }
             Err(error) => Err(error),
         }
     }
@@ -157,7 +160,7 @@ impl Key {
     pub fn remove(&self, name: &str) -> Result<()> {
         match unsafe { RegDeleteValueW(*self.0, &HSTRING::from(name)) } {
             ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(()),
-            error => Err(Error::win32(error.0 as i32)),
+            error => Err(Error::system(error.0 as i32)),
         }
     }
 
@@ -194,6 +197,6 @@ impl Key {
 pub fn delete_user_tree(path: &str) -> Result<()> {
     match unsafe { RegDeleteTreeW(HKEY_CURRENT_USER, &HSTRING::from(path)) } {
         ERROR_SUCCESS | ERROR_FILE_NOT_FOUND => Ok(()),
-        error => Err(Error::win32(error.0 as i32)),
+        error => Err(Error::system(error.0 as i32)),
     }
 }

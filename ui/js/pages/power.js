@@ -12,7 +12,7 @@ export function power(root) {
   const read = () =>
     fill(place, () => call("power_state"), (state) => [
       h("div", { class: "stack" }, panel(t("Right now"), powerButtons()), panel(t("Later"), timerForm({ clockToo: true })), special(state)),
-      h("div", { class: "stack" }, plans(state, read), idle(state)),
+      h("div", { class: "stack" }, state.plans.length > 0 && plans(state, read), idle(state)),
     ]);
   read();
   return read;

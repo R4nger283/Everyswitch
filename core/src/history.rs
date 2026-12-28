@@ -8,7 +8,7 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 use serde::{Deserialize, Serialize};
 
 use crate::operation::Action;
-use crate::{storage, win};
+use crate::{storage, time};
 
 const FILE: &str = "history.jsonl";
 const MOST_ENTRIES: usize = 1000;
@@ -49,7 +49,7 @@ fn load() -> Vec<Entry> {
 /// Remembers a change. The change itself is already made, so a full disk is no reason to fail here.
 pub fn add(title: String, undo: Vec<Action>, undo_of: Option<String>) -> Entry {
     static COUNT: AtomicU32 = AtomicU32::new(0);
-    let time = win::now_ms();
+    let time = time::now_ms();
     let id = format!("{time:x}{:03x}", COUNT.fetch_add(1, Ordering::Relaxed) & 0xFFF);
     let entry = Entry { id, time, title, undo, undo_of };
     let mut entries = lock();
@@ -82,7 +82,13 @@ pub struct Line {
 
 impl From<&Entry> for Line {
     fn from(entry: &Entry) -> Self {
-        Self { id: entry.id.clone(), time: entry.time, title: entry.title.clone(), can_undo: !entry.undo.is_empty(), undone: false }
+        Self {
+            id: entry.id.clone(),
+            time: entry.time,
+            title: entry.title.clone(),
+            can_undo: !entry.undo.is_empty(),
+            undone: false,
+        }
     }
 }
 

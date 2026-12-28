@@ -21,5 +21,6 @@ fn main() {
         everyswitch_core::processes::wait_for_end(pid, Duration::from_secs(10));
     }
     let hidden = arguments.iter().any(|a| a == everyswitch_core::startup::TRAY_FLAG);
-    window::run(value_of("--page"), hidden);
+    let to_command_box = arguments.iter().any(|a| a == window::BOX_FLAG);
+    window::run(value_of("--page"), hidden, to_command_box);
 }

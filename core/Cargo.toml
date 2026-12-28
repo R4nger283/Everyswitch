@@ -12,11 +12,21 @@ publish.workspace = true
 workspace = true
 
 [dependencies]
+# In the program anyway, because of Tauri.
+icu_normalizer = { version = "2", default-features = false, features = ["compiled_data"] }
 serde.workspace = true
 serde_json.workspace = true
+
+[target.'cfg(target_os = "linux")'.dependencies]
+libc = "0.2"
+libpulse-binding = "2.30"
+x11rb = { version = "0.13", features = ["dpms"] }
+zbus = "5"
+
+[target.'cfg(windows)'.dependencies]
 windows-core.workspace = true
 
-[dependencies.windows]
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
     "ApplicationModel",

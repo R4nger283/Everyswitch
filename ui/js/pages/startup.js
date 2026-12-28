@@ -1,6 +1,6 @@
-// What starts together with Windows.
+// What starts by itself after signing in.
 
-import { add, fold, filter, h, heading, number, picture, quiet, row, rows, searchBox, shield, t, toggle } from "../kit.js";
+import { add, fold, filter, h, heading, linux, number, picture, quiet, row, rows, searchBox, shield, t, toggle } from "../kit.js";
 import { act, call, fill } from "../program.js";
 
 export function startup(root) {
@@ -8,18 +8,17 @@ export function startup(root) {
   let elements = [];
   let wanted = "";
   const search = (text) => filter(elements, (wanted = text));
-  add(root, heading(t("Startup"), searchBox(t("Search"), search)), quiet(t("The fewer programs start with Windows, the sooner the computer is ready. Programs that are off here can still be opened as always.")), place);
+  add(root, heading(t("Startup"), searchBox(t("Search"), search)), quiet(t("The fewer programs start by themselves, the sooner the computer is ready. Programs that are off here can still be opened as always.")), place);
 
   const sources = {
     userRegistry: t("For your account"),
-    userFolder: t("Startup folder"),
+    userFolder: linux ? t("For your account") : t("Startup folder"),
     machineRegistry: t("For all accounts"),
     machineRegistry32: t("For all accounts"),
-    commonFolder: t("Startup folder of all accounts"),
+    commonFolder: linux ? t("For all accounts") : t("Startup folder of all accounts"),
     store: t("Store app"),
     scheduledTask: t("Scheduled task"),
   };
-  const machine = ["machineRegistry", "machineRegistry32", "commonFolder"];
   const read = () =>
     fill(place, () => call("read_startup"), (items) => {
       const names = items.map((item) => item.name);
@@ -32,14 +31,14 @@ export function startup(root) {
           if (done) count();
           return done;
         });
-        const element = row({ icon: picture(item.program), name: item.name, detail }, shield(machine.includes(item.source)), control);
+        const element = row({ icon: picture(item.program), name: item.name, detail }, shield(item.needsAdmin), control);
         element.title = item.command;
         element.words = fold(`${item.name} ${item.command}`);
         return element;
       });
       search(wanted);
       const counter = quiet("");
-      const count = () => (counter.textContent = t("{0} of {1} start with Windows", number(elements.filter((e) => e.querySelector("[aria-checked=true]")).length), number(elements.length)));
+      const count = () => (counter.textContent = t("Start by themselves: {0} of {1}", number(elements.filter((e) => e.querySelector("[aria-checked=true]")).length), number(elements.length)));
       count();
       return [counter, h("div", { class: "panel" }, rows(elements))];
     });

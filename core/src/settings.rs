@@ -12,8 +12,9 @@ const FILE: &str = "settings.json";
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub enum Theme {
+    /// Like the rest of the desktop.
     #[default]
-    Windows,
+    System,
     Dark,
     Light,
 }
@@ -39,7 +40,7 @@ pub struct Settings {
 impl Default for Settings {
     fn default() -> Self {
         Self {
-            theme: Theme::Windows,
+            theme: Theme::System,
             language: None,
             stay_in_tray: false,
             hotkey: false,

@@ -1,14 +1,16 @@
-//! `http://icon.localhost/<file or Start menu entry>` answers with its icon.
+//! `http://icon.localhost/<file or entry of the start menu>` answers with its icon. On Linux the address begins with
+//! `icon://localhost/`.
 
 use std::collections::HashMap;
 use std::sync::mpsc::{self, Receiver, Sender};
 use std::sync::{Arc, LazyLock, Mutex, PoisonError};
 
+use everyswitch_core::icons::{self, Picture};
 use tauri::http::{Request, Response, StatusCode, header};
 use tauri::{Builder, UriSchemeResponder, Wry};
 
 const SIZE: u32 = 48;
-/// The shell is slow, and hundreds of icons may be asked for at once.
+/// The shell of Windows is slow, and hundreds of icons may be asked for at once.
 const WORKERS: usize = 3;
 
 type Job = (String, UriSchemeResponder);
@@ -18,7 +20,12 @@ static JOBS: LazyLock<Sender<Job>> = LazyLock::new(|| {
     let jobs = Arc::new(Mutex::new(jobs));
     for _ in 0..WORKERS {
         let jobs = jobs.clone();
-        std::thread::spawn(move || everyswitch_core::win::on_shell_thread(|| work(&jobs)));
+        std::thread::spawn(move || {
+            #[cfg(windows)]
+            everyswitch_core::win::on_shell_thread(|| work(&jobs));
+            #[cfg(not(windows))]
+            work(&jobs);
+        });
     }
     sender
 });
@@ -33,13 +40,13 @@ pub fn register(builder: Builder<Wry>) -> Builder<Wry> {
 }
 
 fn work(jobs: &Mutex<Receiver<Job>>) {
-    static KNOWN: LazyLock<Mutex<HashMap<String, Option<Vec<u8>>>>> = LazyLock::new(Mutex::default);
+    static KNOWN: LazyLock<Mutex<HashMap<String, Option<Picture>>>> = LazyLock::new(Mutex::default);
     loop {
         let job = jobs.lock().unwrap_or_else(PoisonError::into_inner).recv();
         let Ok((source, responder)) = job else { return };
         let known = KNOWN.lock().unwrap_or_else(PoisonError::into_inner).get(&source).cloned();
         let icon = known.unwrap_or_else(|| {
-            let icon = everyswitch_core::icons::read(&source, SIZE);
+            let icon = icons::read(&source, SIZE);
             KNOWN.lock().unwrap_or_else(PoisonError::into_inner).insert(source, icon.clone());
             icon
         });
@@ -47,15 +54,15 @@ fn work(jobs: &Mutex<Receiver<Job>>) {
     }
 }
 
-fn answer(icon: Option<Vec<u8>>) -> Response<Vec<u8>> {
-    let (status, body) = match icon {
-        Some(icon) => (StatusCode::OK, icon),
-        None => (StatusCode::NOT_FOUND, Vec::new()),
+fn answer(icon: Option<Picture>) -> Response<Vec<u8>> {
+    let (status, kind, body) = match icon {
+        Some(icon) => (StatusCode::OK, icon.kind, icon.data),
+        None => (StatusCode::NOT_FOUND, "text/plain", Vec::new()),
     };
     let mut response = Response::new(body);
     *response.status_mut() = status;
     let headers = response.headers_mut();
-    headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static("image/bmp"));
+    headers.insert(header::CONTENT_TYPE, header::HeaderValue::from_static(kind));
     headers.insert(header::CACHE_CONTROL, header::HeaderValue::from_static("max-age=3600"));
     response
 }

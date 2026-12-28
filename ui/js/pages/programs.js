@@ -1,12 +1,12 @@
 // What is running: programs with their processes, and open windows.
 
-import { add, button, byName, choice, filter, fold, glyph, h, heading, number, percent, picture, quiet, row, rows, searchBox, size, t, tabs, toggle } from "../kit.js";
+import { add, button, byName, choice, filter, fold, glyph, h, heading, linux, number, percent, picture, quiet, row, rows, searchBox, size, t, tabs, toggle } from "../kit.js";
 import { act, ask, call, every, fill, say } from "../program.js";
 
 const KINDS = () => [
   ["window", t("With a window")],
   ["background", t("In the background")],
-  ["windows", t("Parts of Windows")],
+  ["system", t("Parts of the system")],
 ];
 
 const COLUMNS = () => [
@@ -16,7 +16,7 @@ const COLUMNS = () => [
   ["disk", t("Disk")],
 ];
 
-export function programs(root) {
+export function programs(root, { offers }) {
   const place = h("div", { class: "stack" });
   let view;
   const search = searchBox(t("Search"), (wanted) => view.search(wanted));
@@ -24,13 +24,14 @@ export function programs(root) {
     view = make(element);
     view.search(fold(search.querySelector("input").value.trim()));
   };
-  const views = tabs([[t("Programs"), programList], [t("Open windows"), windowList]], place, open);
+  const views = offers.openWindows && tabs([[t("Programs"), programList], [t("Open windows"), windowList]], place, open);
   const restart = async () => {
     const sure = await ask(t("Restart Windows Explorer?"), t("The taskbar disappears for a moment and open folders are closed. This helps when the taskbar is stuck."), t("Restart"));
     if (sure) await act(call("restart_explorer"), t("Windows Explorer was restarted"));
   };
-  add(root, heading(t("Running programs"), views, search, button(t("Restart Explorer"), restart, { title: t("Helps when the taskbar is stuck") })), place);
-  views.show(0);
+  add(root, heading(t("Running programs"), views, search, !linux && button(t("Restart Explorer"), restart, { title: t("Helps when the taskbar is stuck") })), place);
+  if (views) views.show(0);
+  else open(programList, place);
 }
 
 // ---- programs --------------------------------------------------------------------------------
@@ -110,7 +111,7 @@ function programEntry(program) {
   const state = h("span", { class: "state" });
   const more = h("div", { class: "more", hidden: true });
   const name = h("button", { type: "button", class: "program", "aria-expanded": "false", onclick: () => expand() }, glyph("right"), picture(program.path), h("span", { class: "name" }, program.name), count, state);
-  const end = button(t("End"), () => endProgram(entry.program), { kind: "small", disabled: program.critical, title: program.critical ? t("Windows needs it") : undefined });
+  const end = button(t("End"), () => endProgram(entry.program), { kind: "small", disabled: program.critical, title: program.critical ? t("The system needs it") : undefined });
   const entry = h("div", { class: "entry" }, h("div", { class: "program-row" }, name, cells, end), more);
   entry.words = fold(`${program.name} ${program.processes.map((process) => process.name).join(" ")}`);
   entry.show = (now) => {
@@ -138,7 +139,7 @@ async function endProgram(program) {
     const asked = await call("close_program", { id: program.id }).catch(() => false);
     if (asked) return say(t("Asked to close: {0}", program.name));
   }
-  const text = program.kind === "windows" ? t("This belongs to Windows. Something may stop working until the next start.") : t("Anything not saved in it is lost.");
+  const text = program.kind === "system" ? t("This belongs to the system. Something may stop working until the next start.") : t("Anything not saved in it is lost.");
   if (await ask(t("End {0}?", program.name), text, t("End"), { danger: true })) await act(call("end_program", { id: program.id }));
 }
 
@@ -179,7 +180,7 @@ function programDetails(more, entry, details) {
       path && button(t("Show in folder"), () => act(call("show_in_folder", { path })), { sign: "folder" }),
       h("label", {}, t("Priority"), choice(t("Priority"), priorities, details.priority ?? "normal", setPriority, { disabled: details.priority === null })),
       h("label", { title: t("It stops where it is and uses no processor until you wake it") }, t("Frozen"), frozen),
-      path && h("label", {}, t("No internet"), toggle(t("No internet"), details.blocked, (blocked) => act(call("block_internet", { path, blocked })))),
+      path && !linux && h("label", {}, t("No internet"), toggle(t("No internet"), details.blocked, (blocked) => act(call("block_internet", { path, blocked })))),
     ),
     list,
   );

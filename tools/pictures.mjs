@@ -47,26 +47,26 @@ function madeUp(core) {
   };
 }
 
-const window = await openWindow({ exe: resolve(process.argv[2] ?? "target/debug/everyswitch.exe"), port: 9395, settings: { language: "en", theme: "dark", page: "desk" } });
+const window = await openWindow({ exe: resolve(process.argv[2] ?? "target/debug/everyswitch.exe"), port: 9395, settings: { language: "en", theme: "dark", page: "desk" }, pretend: madeUp });
 const picture = (name) => window.picture(join(import.meta.dirname, "..", "images", `${name}.webp`), "webp");
 try {
   await window.size(1160, 760, 1.5);
-  await window.pretend(madeUp);
   await window.until("the made up song", () => document.querySelector(".music .title")?.textContent === "Clair de Lune");
   await wait(2500);
   await picture("desk");
 
-  await window.press("k", { code: "KeyK", keyCode: 75, modifiers: 2 });
+  await window.press("k", { ctrl: true });
   await wait(1500);
   await window.type("shut down in 45 min");
   await window.until("the suggestion", () => document.querySelector("#found [role=option]"));
   await picture("command-box");
-  await window.press("Escape", { keyCode: 27 });
+  await window.press("Escape");
 
-  await window.go("windows");
+  await window.go("system");
   await wait(1500);
-  await picture("windows-settings");
-  if (window.problems.length) console.log(window.problems.join("\n"));
+  await picture("system-settings");
+  const problems = await window.problems();
+  if (problems.length) console.log(problems.join("\n"));
 } finally {
   await window.close();
 }

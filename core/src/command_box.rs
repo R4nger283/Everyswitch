@@ -1,39 +1,74 @@
-//! The box at the top of the window: understands "ses 30", "shut down in 45 min" or just "chrome".
-//!
-//! Everything is compared in the form [`text::normalize`] gives it, so "ışık" and "isik" are the same word.
+//! The box at the top of the window: understands "volume 30", "45 dk sonra kapat" or just "chrome".
+
+mod request;
+mod words;
 
 use std::cmp::Reverse;
 
 use serde::{Deserialize, Serialize};
-use windows::Win32::System::SystemInformation::GetLocalTime;
 
 use crate::audio::{MASTER, MICROPHONE};
 use crate::display::Control;
+use crate::error::INVALID;
 use crate::media::Button;
 use crate::operation::{self, Action};
 use crate::power::PowerAction;
 use crate::processes::Kind;
-use crate::{Error, Result, apps, audio, display, media, power, processes, scenes, t, text, tweaks, windows_pages};
+use crate::{Error, Result, apps, audio, display, media, power, processes, scenes, system_pages, t, text, time, tweaks};
+use request::{Request, Time, Verb};
+use words::Meaning;
+
+pub use words::more;
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Command {
-    Level { fader: String, level: f32 },
-    Mute { fader: String, muted: bool },
-    Brightness { percent: u32 },
-    Power { action: PowerAction },
-    Schedule { action: PowerAction, seconds: u64 },
+    Level {
+        fader: String,
+        level: f32,
+    },
+    Mute {
+        fader: String,
+        muted: bool,
+    },
+    Brightness {
+        percent: u32,
+    },
+    Power {
+        action: PowerAction,
+    },
+    Schedule {
+        action: PowerAction,
+        seconds: u64,
+    },
     CancelSchedule,
     ScreenOff,
-    Media { button: Button },
-    OpenApp { id: String },
-    CloseProgram { id: String },
-    Tweak { id: String, value: u32 },
-    WindowsPage { target: String },
-    Plan { id: String },
-    Scene { name: String },
+    Media {
+        button: Button,
+    },
+    OpenApp {
+        id: String,
+    },
+    CloseProgram {
+        id: String,
+    },
+    Tweak {
+        id: String,
+        value: u32,
+    },
+    SystemPage {
+        target: String,
+    },
+    Plan {
+        id: String,
+    },
+    Scene {
+        name: String,
+    },
     /// A page of Everyswitch. The window goes there itself.
-    Page { page: String },
+    Page {
+        page: String,
+    },
 }
 
 /// One line below the box.
@@ -48,12 +83,11 @@ pub struct Suggestion {
     pub command: Command,
 }
 
-/// A page of the window, with more words that find it.
+/// A page of the window.
 #[derive(Clone, Debug, Deserialize)]
 pub struct Page {
     pub id: String,
     pub name: String,
-    pub keywords: String,
 }
 
 /// Something that can be found by its name.
@@ -82,22 +116,12 @@ pub struct Context {
     faders: Vec<(String, String)>,
 }
 
-fn words(text: &str) -> Vec<String> {
-    // "1,5" is a number and must not fall apart.
-    let chars: Vec<char> = text.chars().collect();
-    let is_digit = |i: usize| chars.get(i).is_some_and(char::is_ascii_digit);
-    let comma_in_number = |i: usize| chars[i] == ',' && i > 0 && is_digit(i - 1) && is_digit(i + 1);
-    let text: String = chars.iter().enumerate().map(|(i, c)| if comma_in_number(i) { '.' } else { *c }).collect();
-    text::normalize(&text.replace(['%', '-', '_', '/'], " ")).split(' ').filter(|w| !w.is_empty()).map(str::to_owned).collect()
-}
-
 impl Context {
     /// Takes about a second the first time, because of the Start menu.
     pub fn gather(pages: &[Page]) -> Self {
         let mut context = Self::default();
         for page in pages {
-            let command = Command::Page { page: page.id.clone() };
-            context.add(&page.name, &page.keywords, EntryKind::Other, t!("Page"), command);
+            context.add(&page.name, EntryKind::Other, t!("Page"), Command::Page { page: page.id.clone() });
         }
         for program in processes::programs().unwrap_or_default().into_iter().filter(|p| p.kind == Kind::Window) {
             let title = t!("Close {0}", program.name);
@@ -106,26 +130,56 @@ impl Context {
             context.icon(program.path);
         }
         for app in apps::list().unwrap_or_default() {
-            let icon = format!(r"shell:AppsFolder\{}", app.id);
-            context.add_titled(&app.name, t!("Open {0}", app.name), "", EntryKind::App, t!("Program"), Command::OpenApp { id: app.id });
-            context.icon(Some(icon));
+            let title = t!("Open {0}", app.name);
+            context.add_titled(
+                &app.name,
+                title,
+                &app.keywords,
+                EntryKind::App,
+                t!("Program"),
+                Command::OpenApp { id: app.id },
+            );
+            context.icon(Some(app.icon));
         }
         for row in tweaks::rows().into_iter().filter(|row| row.options.is_empty()) {
             let now = row.value.unwrap_or(0);
-            let detail = if now == 0 { t!("Windows setting, off now") } else { t!("Windows setting, on now") };
+            let detail = if now == 0 { t!("Setting, off now") } else { t!("Setting, on now") };
             let command = Command::Tweak { id: row.id.to_owned(), value: 1 - now.min(1) };
-            context.add(&row.name, row.keywords, EntryKind::Switch(now), detail, command);
+            context.add(&row.name, EntryKind::Switch(now), detail, command);
         }
-        for page in windows_pages::all() {
-            let command = Command::WindowsPage { target: page.target.to_owned() };
-            context.add(&page.name, page.keywords, EntryKind::Other, t!("Opens in Windows"), command);
+        for page in system_pages::all() {
+            let command = Command::SystemPage { target: page.target };
+            context.add_titled(
+                &page.name,
+                page.name.clone(),
+                &page.keywords,
+                EntryKind::Other,
+                t!("In the settings of the system"),
+                command,
+            );
         }
         for plan in power::plans().unwrap_or_default() {
-            context.add(&plan.name, "guc plani power plan", EntryKind::Other, t!("Power plan"), Command::Plan { id: plan.id });
+            let keywords = more(&t!("Power plan"));
+            context.add_titled(
+                &plan.name,
+                plan.name.clone(),
+                &keywords,
+                EntryKind::Other,
+                t!("Power plan"),
+                Command::Plan { id: plan.id },
+            );
         }
         for scene in scenes::summaries() {
             let command = Command::Scene { name: scene.name.clone() };
-            context.add(&scene.name, "sahne scene", EntryKind::Other, t!("Scene: {0}", scene.text), command);
+            let keywords = more(&t!("Scenes"));
+            context.add_titled(
+                &scene.name,
+                scene.name.clone(),
+                &keywords,
+                EntryKind::Other,
+                t!("Scene: {0}", scene.text),
+                command,
+            );
         }
         let own = [MASTER, MICROPHONE];
         let faders = audio::read().map(|state| state.faders).unwrap_or_default();
@@ -133,13 +187,14 @@ impl Context {
         context
     }
 
-    fn add(&mut self, name: &str, keywords: &str, kind: EntryKind, detail: String, command: Command) {
-        self.add_titled(name, name.to_owned(), keywords, kind, detail, command);
+    /// Something with a name of ours, for which there are more words.
+    fn add(&mut self, name: &str, kind: EntryKind, detail: String, command: Command) {
+        self.add_titled(name, name.to_owned(), &more(name), kind, detail, command);
     }
 
     fn add_titled(&mut self, name: &str, title: String, keywords: &str, kind: EntryKind, detail: String, command: Command) {
         let suggestion = Suggestion { title, detail, icon: None, command };
-        self.entries.push(Entry { name: words(name), keywords: words(keywords), kind, suggestion });
+        self.entries.push(Entry { name: words::split(name), keywords: words::split(keywords), kind, suggestion });
     }
 
     fn icon(&mut self, icon: Option<String>) {
@@ -150,7 +205,7 @@ impl Context {
 
     /// The best matches first.
     pub fn suggest(&self, input: &str) -> Vec<Suggestion> {
-        self.suggest_at(input, seconds_of_today())
+        self.suggest_at(input, time::second_of_the_day())
     }
 
     fn suggest_at(&self, input: &str, now: u64) -> Vec<Suggestion> {
@@ -171,20 +226,19 @@ impl Context {
 
     /// Volumes: of everything, of the microphone or of one program.
     fn sound(&self, request: &Request) -> Vec<Suggestion> {
-        const SOUND: &[&str] = &["ses", "volume", "vol", "sound"];
-        const SILENCE: &[&str] = &["sustur", "sessiz", "mute"];
-        const MIC: &[&str] = &["mikrofon", "microphone", "mic"];
-        let (about_sound, silence, microphone) = (request.has(SOUND), request.has(SILENCE), request.has(MIC));
-        let unmute = request.has(&["unmute"]);
-        let rest: Vec<&String> = request.words.iter().filter(|w| ![SOUND, SILENCE, MIC, &["unmute"]].iter().any(|l| is_one_of(w, l))).collect();
+        const ABOUT_SOUND: &[Meaning] = &[Meaning::Volume, Meaning::Mute, Meaning::Unmute, Meaning::Microphone];
+        const VERBS: &[Meaning] = &[Meaning::On, Meaning::Off];
+        let is_about_sound = request.tokens.iter().any(|token| token.is_any(ABOUT_SOUND));
+        let rest: Vec<&String> =
+            request.tokens.iter().filter(|t| !t.is_any(ABOUT_SOUND) && !t.is_any(VERBS)).flat_map(|t| &t.words).collect();
         let program = |(_, name): &&(String, String)| {
-            let name = words(name);
+            let name = words::split(name);
             !rest.is_empty() && rest.iter().all(|word| name.iter().any(|n| closeness(word, n) > 0))
         };
         let (fader, name) = match self.faders.iter().find(program) {
-            Some((id, name)) if about_sound || silence || unmute || request.number.is_some() => (id.as_str(), name.clone()),
-            _ if !rest.is_empty() || !(about_sound || silence || unmute || microphone) => return Vec::new(),
-            _ if microphone => (MICROPHONE, t!("Microphone")),
+            Some((id, name)) if is_about_sound || request.number.is_some() => (id.as_str(), name.clone()),
+            _ if !rest.is_empty() || !is_about_sound => return Vec::new(),
+            _ if request.has(Meaning::Microphone) => (MICROPHONE, t!("Microphone")),
             _ => (MASTER, t!("Volume")),
         };
         if let Some(percent) = request.number.filter(|n| *n <= 100.0) {
@@ -195,8 +249,8 @@ impl Context {
             let title = if muted { t!("Mute: {0}", name) } else { t!("Unmute: {0}", name) };
             plain(title, t!("Sound"), Command::Mute { fader: fader.to_owned(), muted })
         };
-        match request.verb {
-            _ if unmute => vec![mute(false)],
+        match request.verb() {
+            _ if request.has(Meaning::Unmute) => vec![mute(false)],
             Some(Verb::On) => vec![mute(false)],
             Some(Verb::Off) => vec![mute(true)],
             None => vec![mute(true), mute(false)],
@@ -205,21 +259,22 @@ impl Context {
 
     /// Whatever has a name that fits.
     fn named(&self, request: &Request) -> Vec<Suggestion> {
-        if request.words.is_empty() || request.time.is_some() {
+        let words = request.words();
+        if words.is_empty() || request.time.is_some() {
             return Vec::new();
         }
         let mut found: Vec<(u32, usize, Suggestion)> = Vec::new();
         for (place, entry) in self.entries.iter().enumerate() {
             let best = |word: &String, list: &[String]| list.iter().map(|w| closeness(word, w)).max().unwrap_or(0);
             // A word of the name itself counts more than one of the additional words.
-            let scores = request.words.iter().map(|word| best(word, &entry.name).max(best(word, &entry.keywords).saturating_sub(1)));
+            let scores = words.iter().map(|word| best(word, &entry.name).max(best(word, &entry.keywords).saturating_sub(1)));
             let (lowest, sum) = scores.fold((u32::MAX, 0), |(lowest, sum), score| (lowest.min(score), sum + score));
             if lowest == 0 {
                 continue;
             }
             let mut suggestion = entry.suggestion.clone();
             // The verb decides between opening and closing the same program, or gives a switch its direction.
-            let fits = match (entry.kind, request.verb) {
+            let fits = match (entry.kind, request.verb()) {
                 (EntryKind::Program, Some(Verb::Off)) | (EntryKind::App, Some(Verb::On)) => 40,
                 (EntryKind::Program, Some(Verb::On)) | (EntryKind::App, Some(Verb::Off)) => continue,
                 (EntryKind::Switch(now), Some(verb)) => {
@@ -237,8 +292,8 @@ impl Context {
                 suggestion.title = tweaks::find(id).map_or(suggestion.title, |tweak| tweak.title(*value));
             }
             // "disk" means the page of that name, not "Disk Management"; among the others the shorter name wins.
-            let whole_name = if request.words == entry.name { 20 } else { 0 };
-            let score = sum * 10 / request.words.len() as u32 + fits + whole_name + 9 - (entry.name.len() as u32).min(9);
+            let whole_name = if words.iter().copied().eq(&entry.name) { 20 } else { 0 };
+            let score = sum * 10 / words.len() as u32 + fits + whole_name + 9 - (entry.name.len() as u32).min(9);
             found.push((score, place, suggestion));
         }
         found.sort_by_key(|(score, place, _)| (Reverse(*score), *place));
@@ -252,83 +307,82 @@ fn plain(title: String, detail: String, command: Command) -> Suggestion {
 
 /// How well a typed word fits a word of a name: 0 is not at all.
 fn closeness(typed: &str, word: &str) -> u32 {
+    let (typed_letters, letters) = (words::letters(typed), words::letters(word));
     if typed == word {
         10
     } else if word.starts_with(typed) {
-        if typed.len() >= 3 { 8 } else { 6 }
-    } else if typed.len() > word.len() && word.len() >= 3 && typed.starts_with(word) && typed.len() - word.len() <= 5 {
-        // Turkish puts its endings on the word: "discordu", "servisleri".
+        if typed_letters >= 3 { 8 } else { 6 }
+    } else if letters >= 3 && typed.starts_with(word) && typed_letters - letters <= 5 {
+        // Some languages put endings on every word: "discordu", "servisleri".
         7
-    } else if typed.len() >= 4 && word.contains(typed) {
+    } else if typed_letters >= 4 && word.contains(typed) {
         4
     } else {
         0
     }
 }
 
-/// Like [`closeness`], but only for the whole word with or without an ending.
-fn is_one_of(typed: &str, list: &[&str]) -> bool {
-    list.iter().any(|word| typed == *word || (word.len() >= 3 && closeness(typed, word) == 7))
-}
-
 // ---- power, brightness, music --------------------------------------------------------------
 
 fn simple(request: &Request) -> Vec<Suggestion> {
     let mut found = Vec::new();
-    if let Some(percent) = request.number.filter(|n| *n <= 100.0 && request.has(&["parlaklik", "parlakligi", "brightness"])) {
+    if let Some(percent) = request.number.filter(|n| *n <= 100.0 && request.has(Meaning::Brightness)) {
         let command = Command::Brightness { percent: percent.round() as u32 };
         found.push(plain(t!("Brightness: {0}", percent), t!("Monitor"), command));
     }
-    if request.has(&["iptal", "cancel", "vazgec"]) {
+    if request.has(Meaning::Cancel) {
         found.push(plain(t!("Cancel the timer"), t!("Power"), Command::CancelSchedule));
     }
-    const SCREEN: &[&str] = &["ekran", "monitor", "screen", "display"];
-    if request.verb == Some(Verb::Off) && request.has(SCREEN) && request.is_only(SCREEN) {
+    if request.verb() == Some(Verb::Off) && request.has(Meaning::Screen) && request.is_only(&[Meaning::Off, Meaning::Screen])
+    {
         found.push(plain(t!("Turn off the screen"), t!("Moving the mouse brings it back"), Command::ScreenOff));
     }
-    let buttons: [(&[&str], Button, String); 3] = [
-        (&["duraklat", "pause", "play", "oynat", "devam"], Button::PlayPause, t!("Play or pause")),
-        (&["sonraki", "next", "skip"], Button::Next, t!("Next track")),
-        (&["onceki", "previous", "prev"], Button::Previous, t!("Previous track")),
+    let buttons = [
+        (Meaning::Play, Button::PlayPause, t!("Play or pause")),
+        (Meaning::Next, Button::Next, t!("Next track")),
+        (Meaning::Previous, Button::Previous, t!("Previous track")),
     ];
-    for (names, button, title) in buttons {
-        if request.is_only(&[names, &["sarki", "parca", "track", "song", "muzik", "music"]].concat()) && request.has(names) {
+    for (meaning, button, title) in buttons {
+        if request.has(meaning) && request.is_only(&[meaning, Meaning::Song]) {
             found.push(plain(title, t!("Music"), Command::Media { button }));
         }
     }
-    found.extend(power_actions(request));
+    found.extend(power_action(request));
     found
 }
 
-fn power_actions(request: &Request) -> Vec<Suggestion> {
-    const COMPUTER: &[&str] = &["bilgisayar", "pc", "computer", "windows", "makine"];
-    let has_words = |list: &[&str]| request.has(list) && request.words.iter().all(|w| is_one_of(w, list) || is_one_of(w, COMPUTER));
-    let joined = request.all_words.join(" ");
-    let action = if has_words(&["yeniden", "restart", "reboot", "baslat"]) && !joined.starts_with("baslat") {
-        PowerAction::Restart
-    } else if has_words(&["oturum", "sign", "out", "log", "logout"]) && (request.verb.is_some() || request.has(&["out", "logout"])) {
-        PowerAction::SignOut
-    } else if has_words(&["uyku", "uyut", "uyu", "sleep", "mod", "moduna"]) {
-        PowerAction::Sleep
-    } else if has_words(&["kilitle", "kilit", "lock"]) {
-        PowerAction::Lock
-    } else if has_words(&["shut", "shutdown", "down"]) || (request.verb == Some(Verb::Off) && request.is_only(COMPUTER)) {
-        PowerAction::ShutDown
-    } else {
-        return Vec::new();
+fn power_action(request: &Request) -> Option<Suggestion> {
+    const ACTIONS: [(Meaning, PowerAction); 6] = [
+        (Meaning::Restart, PowerAction::Restart),
+        (Meaning::SignOut, PowerAction::SignOut),
+        (Meaning::Sleep, PowerAction::Sleep),
+        (Meaning::Hibernate, PowerAction::Hibernate),
+        (Meaning::Lock, PowerAction::Lock),
+        (Meaning::ShutDown, PowerAction::ShutDown),
+    ];
+    let is_meant = |meaning| request.has(meaning) && request.is_only(&[meaning, Meaning::Computer, Meaning::On]);
+    let is_off = || {
+        (request.has(Meaning::Computer) || request.time.is_some())
+            && request.has(Meaning::Off)
+            && request.is_only(&[Meaning::Off, Meaning::Computer])
     };
+    let action = ACTIONS
+        .iter()
+        .find(|(meaning, _)| is_meant(*meaning))
+        .map(|(_, action)| *action)
+        .or_else(|| is_off().then_some(PowerAction::ShutDown))?;
     let name = action_name(action);
-    match request.time {
+    Some(match request.time {
         Some(Time::In(seconds)) if seconds >= 10 => {
             let title = t!("{0} in {1}", name, text::duration(seconds));
-            vec![plain(title, t!("Timer"), Command::Schedule { action, seconds })]
+            plain(title, t!("Timer"), Command::Schedule { action, seconds })
         }
         Some(Time::At { seconds, hour, minute }) => {
             let title = t!("{0} at {1}", name, format!("{hour:02}:{minute:02}"));
-            vec![plain(title, t!("Timer, in {0}", text::duration(seconds)), Command::Schedule { action, seconds })]
+            plain(title, t!("Timer, in {0}", text::duration(seconds)), Command::Schedule { action, seconds })
         }
-        _ => vec![plain(name, t!("Right now"), Command::Power { action })],
-    }
+        _ => plain(name, t!("Right now"), Command::Power { action }),
+    })
 }
 
 pub fn action_name(action: PowerAction) -> String {
@@ -340,145 +394,6 @@ pub fn action_name(action: PowerAction) -> String {
         PowerAction::Lock => t!("Lock"),
         PowerAction::SignOut => t!("Sign out"),
     }
-}
-
-// ---- reading the words ---------------------------------------------------------------------
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-enum Verb {
-    On,
-    Off,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq)]
-enum Time {
-    In(u64),
-    At { seconds: u64, hour: u32, minute: u32 },
-}
-
-#[derive(Debug, Default)]
-struct Request {
-    /// What is left without verbs, numbers, times and small words.
-    words: Vec<String>,
-    all_words: Vec<String>,
-    verb: Option<Verb>,
-    number: Option<f64>,
-    time: Option<Time>,
-}
-
-const ON: &[&str] = &["ac", "acik", "baslat", "calistir", "open", "start", "launch", "run", "on", "enable"];
-const OFF: &[&str] = &["kapat", "kapali", "kapa", "bitir", "sonlandir", "durdur", "close", "quit", "kill", "end", "stop", "off", "disable", "exit"];
-/// Words that say nothing here, among them the Turkish endings that stand alone after an apostrophe.
-const NOISE: &[&str] = &[
-    "yap", "et", "olsun", "yuzde", "percent", "to", "the", "a", "an", "my", "set", "turn", "make", "go", "sonra", "icinde", "in", "at",
-    "after", "u", "i", "yi", "yu", "ya", "ye", "da", "de", "ta", "te", "den", "dan", "ten", "tan", "nin", "nun", "un", "e", "please",
-    "lutfen", "simdi", "now",
-];
-
-impl Request {
-    fn read(input: &str, now: u64) -> Self {
-        let all_words = words(input);
-        let (time, rest) = read_time(&all_words, now);
-        let mut request = Self { time, all_words, ..Self::default() };
-        for word in rest {
-            if let (None, Ok(number)) = (request.number, word.parse::<f64>()) {
-                request.number = Some(number).filter(|n| n.is_finite() && *n >= 0.0);
-            } else if ON.contains(&word.as_str()) && word != "baslat" {
-                request.verb = Some(Verb::On);
-            } else if word == "baslat" {
-                // "yeniden başlat" is one thing, "chrome başlat" another.
-                if request.words.last().is_some_and(|last| last == "yeniden") { request.words.push(word) } else { request.verb = Some(Verb::On) }
-            } else if OFF.contains(&word.as_str()) {
-                request.verb = Some(Verb::Off);
-            } else if !NOISE.contains(&word.as_str()) {
-                request.words.push(word);
-            }
-        }
-        request
-    }
-
-    fn has(&self, list: &[&str]) -> bool {
-        self.words.iter().any(|word| is_one_of(word, list))
-    }
-
-    /// Nothing but these words, or no words at all.
-    fn is_only(&self, list: &[&str]) -> bool {
-        self.words.iter().all(|word| is_one_of(word, list))
-    }
-}
-
-/// Finds "45 dk", "1.5 saat", "yarim saat", "23:30" or "saat 5 te" and gives back the other words.
-fn read_time(all: &[String], now: u64) -> (Option<Time>, Vec<String>) {
-    let unit = |word: &str| match word {
-        "sn" | "saniye" | "sec" | "secs" | "second" | "seconds" => Some(1.0),
-        "dk" | "dakika" | "min" | "mins" | "minute" | "minutes" => Some(60.0),
-        "sa" | "saat" | "h" | "hour" | "hours" => Some(3600.0),
-        _ => None,
-    };
-    let number = |word: &str| match word {
-        "yarim" | "half" => Some(0.5),
-        "bir" | "one" => Some(1.0),
-        _ => word.parse::<f64>().ok().filter(|n| n.is_finite() && *n >= 0.0),
-    };
-    let (mut rest, mut seconds, mut clock) = (Vec::new(), 0.0, None);
-    let mut i = 0;
-    while i < all.len() {
-        let word = all[i].as_str();
-        let next = |by: usize| all.get(i + by).map(String::as_str);
-        let digits = word.len() > 1 && word.ends_with(|c: char| c.is_alphabetic()) && word.starts_with(|c: char| c.is_ascii_digit());
-        if let Some((hour, minute)) = word.split_once(':').and_then(|(h, m)| Some((h.parse().ok()?, m.parse().ok()?))) {
-            clock = Some((hour, minute, word.starts_with('0') || hour > 12));
-        } else if let Some(hour) = next(1).filter(|_| word == "saat" || word == "at").and_then(|n| n.parse::<u32>().ok())
-            && next(2).and_then(unit).is_none()
-        {
-            clock = Some((hour, 0, hour > 12));
-            i += 1;
-        } else if word == "saat" && next(1).is_some_and(|n| n.contains(':')) {
-            // "saat 23:30": the time itself comes next.
-        } else if let (Some(n), Some("bucuk"), Some(size)) = (number(word), next(1), next(2).and_then(unit)) {
-            seconds += (n + 0.5) * size;
-            i += 2;
-        } else if let (Some(n), Some("an" | "a"), Some(size)) = (number(word), next(1), next(2).and_then(unit)) {
-            seconds += n * size;
-            i += 2;
-        } else if let (Some(n), Some(size)) = (number(word), next(1).and_then(unit)) {
-            seconds += n * size;
-            i += 1;
-        } else if digits && let Some((n, size)) = split_unit(word).and_then(|(n, u)| Some((n.parse::<f64>().ok()?, unit(u)?))) {
-            // Written together: "45dk", "2h".
-            seconds += n * size;
-        } else if let (Some((hour, minute, _)), "pm" | "am") = (clock, word) {
-            clock = Some((hour % 12 + if word == "pm" { 12 } else { 0 }, minute, true));
-        } else {
-            rest.push(all[i].clone());
-        }
-        i += 1;
-    }
-    let time = match clock {
-        Some((hour, minute, exact)) if hour < 24 && minute < 60 => Some(next_time(hour, minute, exact, now)),
-        _ if seconds > 0.0 => Some(Time::In(seconds as u64)),
-        _ => None,
-    };
-    (time, rest)
-}
-
-fn split_unit(word: &str) -> Option<(&str, &str)> {
-    word.find(|c: char| c.is_alphabetic()).map(|at| word.split_at(at))
-}
-
-/// "saat 5" means whichever five o'clock comes next, unless it is written in a way that leaves no doubt.
-fn next_time(hour: u32, minute: u32, exact: bool, now: u64) -> Time {
-    const DAY: u64 = 24 * 3600;
-    let until = |hour: u32| (u64::from(hour) * 3600 + u64::from(minute) * 60 + DAY - now % DAY) % DAY;
-    let hour = if exact || until(hour) <= until((hour + 12) % 24) { hour } else { (hour + 12) % 24 };
-    let seconds = until(hour);
-    // The minute that is running right now means tomorrow.
-    Time::At { seconds: if seconds < 10 { seconds + DAY } else { seconds }, hour, minute }
-}
-
-fn seconds_of_today() -> u64 {
-    let now = unsafe { GetLocalTime() };
-    u64::from(now.wHour) * 3600 + u64::from(now.wMinute) * 60 + u64::from(now.wSecond)
 }
 
 // ---- doing it ------------------------------------------------------------------------------
@@ -509,10 +424,10 @@ pub fn run(command: Command) -> Result<Option<String>> {
             }
         }
         Command::Tweak { id, value } => {
-            let tweak = tweaks::find(&id).ok_or_else(|| Error::win32(87))?;
+            let tweak = tweaks::find(&id).ok_or_else(|| Error::system(INVALID))?;
             return Ok(Some(operation::run(tweak.title(value), vec![tweak.action(value)])?.title));
         }
-        Command::WindowsPage { target } => windows_pages::open(&target)?,
+        Command::SystemPage { target } => system_pages::open(&target)?,
         Command::Plan { id } => {
             let title = t!("Power plan: {0}", power::plan_name(&id));
             return Ok(Some(operation::run(title, vec![Action::PowerPlan { plan: id }])?.title));
@@ -535,24 +450,38 @@ pub fn failure_text(scene: &str, failed: &[String]) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::testing::in_turkish;
+    use crate::lang::{self, Language};
+    use crate::testing::in_language;
 
+    /// A computer with some programs, whose settings have names in the current language.
     fn context() -> Context {
         let mut context = Context::default();
         let page = |id: &str| Command::Page { page: id.into() };
-        context.add("Disk", "temizlik yer cleanup", EntryKind::Other, String::new(), page("disk"));
-        context.add("Servisler", "hizmet services", EntryKind::Other, String::new(), page("services"));
+        context.add(&t!("Disk"), EntryKind::Other, String::new(), page("disk"));
+        context.add(&t!("Services"), EntryKind::Other, String::new(), page("services"));
         for name in ["Discord", "Google Chrome"] {
             let close = Command::CloseProgram { id: name.into() };
             context.add_titled(name, format!("Close {name}"), "", EntryKind::Program, String::new(), close);
         }
         for name in ["Discord", "Google Chrome", "Paint", "Disk Cleanup"] {
-            context.add_titled(name, format!("Open {name}"), "", EntryKind::App, String::new(), Command::OpenApp { id: name.into() });
+            context.add_titled(
+                name,
+                format!("Open {name}"),
+                "",
+                EntryKind::App,
+                String::new(),
+                Command::OpenApp { id: name.into() },
+            );
         }
         let dark = Command::Tweak { id: "darkApps".into(), value: 0 };
-        context.add("Uygulamalarda karanlık tema", "dark mode theme gece", EntryKind::Switch(1), String::new(), dark);
-        let bluetooth = Command::WindowsPage { target: "ms-settings:bluetooth".into() };
-        context.add("Bluetooth ve aygıtlar", "", EntryKind::Other, String::new(), bluetooth);
+        context.add(
+            &if cfg!(windows) { t!("Dark theme in apps") } else { t!("Dark theme") },
+            EntryKind::Switch(1),
+            String::new(),
+            dark,
+        );
+        let bluetooth = Command::SystemPage { target: "ms-settings:bluetooth".into() };
+        context.add(&t!("Bluetooth and devices"), EntryKind::Other, String::new(), bluetooth);
         context.faders = vec![("discord.exe".into(), "Discord".into()), ("chrome.exe".into(), "Google Chrome".into())];
         context
     }
@@ -567,67 +496,122 @@ mod tests {
     #[track_caller]
     fn check(inputs: &[&str], expected: Command) {
         for input in inputs {
-            assert_eq!(first(input).as_ref(), Some(&expected), "{input}");
+            assert_eq!(first(input).as_ref(), Some(&expected), "{}: {input}", lang::current().code());
         }
+    }
+
+    fn after(action: PowerAction, minutes: u64) -> Command {
+        Command::Schedule { action, seconds: minutes * 60 }
+    }
+
+    fn level(fader: &str, level: f32) -> Command {
+        Command::Level { fader: fader.into(), level }
     }
 
     #[test]
     fn sound() {
-        let level = |fader: &str, level| Command::Level { fader: fader.into(), level };
-        check(&["ses 30", "sesi 30 yap", "Ses %30", "ses yüzde 30", "volume 30", "set volume to 30"], level(MASTER, 0.3));
-        check(&["mikrofon 80", "mic 80"], level(MICROPHONE, 0.8));
-        check(&["discord 40", "discord sesi 40", "discord volume 40", "Discord'un sesi 40"], level("discord.exe", 0.4));
-        check(&["chrome sesini 10 yap"], level("chrome.exe", 0.1));
         let mute = |fader: &str, muted| Command::Mute { fader: fader.into(), muted };
-        check(&["sesi kapat", "sustur", "mute", "sessiz"], mute(MASTER, true));
-        check(&["sesi aç", "unmute"], mute(MASTER, false));
-        check(&["mikrofonu kapat", "mic off"], mute(MICROPHONE, true));
-        check(&["discord sustur", "mute discord", "discordun sesini kapat"], mute("discord.exe", true));
-        assert_ne!(first("ses 130"), Some(level(MASTER, 1.3)));
+        check(&["volume 30", "Volume 30%", "set volume to 30", "vol30"], level(MASTER, 0.3));
+        check(&["mic 80"], level(MICROPHONE, 0.8));
+        check(&["discord 40", "discord volume 40", "Discord's volume 40"], level("discord.exe", 0.4));
+        check(&["mute"], mute(MASTER, true));
+        check(&["unmute"], mute(MASTER, false));
+        check(&["mic off"], mute(MICROPHONE, true));
+        check(&["mute discord"], mute("discord.exe", true));
+        assert_ne!(first("volume 130"), Some(level(MASTER, 1.3)));
+        in_language(Language::Turkish, || {
+            check(&["ses 30", "sesi 30 yap", "Ses %30", "ses yüzde 30", "volume 30"], level(MASTER, 0.3));
+            check(&["mikrofon 80"], level(MICROPHONE, 0.8));
+            check(&["discord sesi 40", "Discord'un sesi 40"], level("discord.exe", 0.4));
+            check(&["chrome sesini 10 yap"], level("chrome.exe", 0.1));
+            check(&["sesi kapat", "sustur", "sessiz"], mute(MASTER, true));
+            check(&["sesi aç"], mute(MASTER, false));
+            check(&["mikrofonu kapat"], mute(MICROPHONE, true));
+            check(&["discord sustur", "discordun sesini kapat"], mute("discord.exe", true));
+        });
     }
 
     #[test]
     fn timers() {
-        let after = |action, seconds| Command::Schedule { action, seconds };
-        let shut = |minutes: u64| after(PowerAction::ShutDown, minutes * 60);
-        check(&["45 dk sonra kapat", "45dk sonra bilgisayarı kapat", "shut down in 45 min", "45 dakika sonra kapat"], shut(45));
-        check(&["1,5 saat sonra kapat", "1.5 saat sonra kapat", "bir buçuk saat sonra kapat", "1 saat 30 dk sonra kapat"], shut(90));
-        check(&["yarım saat sonra kapat", "shut down in half an hour"], shut(30));
-        check(&["23:30'da kapat", "saat 23:30 da kapat", "shut down at 23:30", "shutdown at 11:30 pm"], shut(9 * 60 + 30));
+        use PowerAction::{Restart, ShutDown, Sleep};
+        check(&["shut down in 45 min", "45min shutdown", "turn off the pc in 45 minutes"], after(ShutDown, 45));
+        check(
+            &[
+                "shut down in 1.5 hours",
+                "shut down in one and a half hours",
+                "shut down in an hour and a half",
+                "1h30 shut down",
+            ],
+            after(ShutDown, 90),
+        );
+        check(&["shut down in half an hour"], after(ShutDown, 30));
+        check(&["shut down at 23:30", "shutdown at 11:30 pm"], after(ShutDown, 9 * 60 + 30));
         // At two in the afternoon the next five o'clock is at 17:00.
-        check(&["saat 5'te kapat", "shut down at 5"], shut(3 * 60));
-        check(&["05:00 da kapat", "saat 05:00'te kapat"], shut(15 * 60));
-        check(&["2 saat sonra uyut", "sleep in 2 hours", "2h sleep"], after(PowerAction::Sleep, 7200));
-        check(&["10 dk sonra yeniden başlat", "restart in 10 min"], after(PowerAction::Restart, 600));
-        check(&["iptal", "zamanlayıcıyı iptal et", "cancel"], Command::CancelSchedule);
+        check(&["shut down at 5", "shut down at 5 pm", "shut down at 5 o'clock"], after(ShutDown, 3 * 60));
+        check(&["shut down at 05:00", "shut down at 5 am"], after(ShutDown, 15 * 60));
+        check(&["sleep in 2 hours", "2h sleep"], after(Sleep, 120));
+        check(&["restart in 10 min"], after(Restart, 10));
+        check(&["cancel"], Command::CancelSchedule);
+        in_language(Language::Turkish, || {
+            check(&["45 dk sonra kapat", "45dk sonra bilgisayarı kapat", "45 dakika sonra kapat"], after(ShutDown, 45));
+            check(
+                &["1,5 saat sonra kapat", "1.5 saat sonra kapat", "bir buçuk saat sonra kapat", "1 saat 30 dk sonra kapat"],
+                after(ShutDown, 90),
+            );
+            check(&["yarım saat sonra kapat"], after(ShutDown, 30));
+            check(&["23:30'da kapat", "saat 23:30 da kapat"], after(ShutDown, 9 * 60 + 30));
+            check(&["saat 5'te kapat"], after(ShutDown, 3 * 60));
+            check(&["05:00 da kapat", "saat 05:00'te kapat"], after(ShutDown, 15 * 60));
+            check(&["2 saat sonra uyut"], after(Sleep, 120));
+            check(&["10 dk sonra yeniden başlat"], after(Restart, 10));
+            check(&["iptal", "zamanlayıcıyı iptal et"], Command::CancelSchedule);
+        });
     }
 
     #[test]
     fn power() {
         let now = |action| Command::Power { action };
-        check(&["kapat", "bilgisayarı kapat", "pc kapat", "shut down", "shutdown"], now(PowerAction::ShutDown));
-        check(&["yeniden başlat", "bilgisayarı yeniden başlat", "restart", "reboot"], now(PowerAction::Restart));
-        check(&["uyku", "uyku modu", "sleep"], now(PowerAction::Sleep));
-        check(&["kilitle", "lock", "bilgisayarı kilitle"], now(PowerAction::Lock));
-        check(&["oturumu kapat", "sign out", "log out"], now(PowerAction::SignOut));
-        check(&["ekranı kapat", "screen off", "turn off the screen"], Command::ScreenOff);
-        check(&["parlaklık 60", "parlaklığı 60 yap", "brightness 60"], Command::Brightness { percent: 60 });
-        check(&["sonraki şarkı", "next"], Command::Media { button: Button::Next });
+        check(&["shut down", "shutdown", "turn off the computer"], now(PowerAction::ShutDown));
+        check(&["restart", "reboot"], now(PowerAction::Restart));
+        check(&["sleep"], now(PowerAction::Sleep));
+        check(&["lock"], now(PowerAction::Lock));
+        check(&["sign out", "log out"], now(PowerAction::SignOut));
+        check(&["screen off", "turn off the screen"], Command::ScreenOff);
+        check(&["brightness 60"], Command::Brightness { percent: 60 });
+        check(&["next", "next track"], Command::Media { button: Button::Next });
+        in_language(Language::Turkish, || {
+            check(&["kapat", "bilgisayarı kapat", "pc kapat"], now(PowerAction::ShutDown));
+            check(&["yeniden başlat", "bilgisayarı yeniden başlat"], now(PowerAction::Restart));
+            check(&["uyku", "uyku modu", "uyku moduna al"], now(PowerAction::Sleep));
+            check(&["kilitle", "bilgisayarı kilitle"], now(PowerAction::Lock));
+            check(&["oturumu kapat"], now(PowerAction::SignOut));
+            check(&["ekranı kapat"], Command::ScreenOff);
+            check(&["parlaklık 60", "parlaklığı 60 yap"], Command::Brightness { percent: 60 });
+            check(&["sonraki şarkı"], Command::Media { button: Button::Next });
+        });
     }
 
     #[test]
     fn names() {
         let open = |id: &str| Command::OpenApp { id: id.into() };
         let close = |id: &str| Command::CloseProgram { id: id.into() };
-        check(&["chrome aç", "open chrome", "chrome'u aç", "chrome başlat"], open("Google Chrome"));
-        check(&["discord kapat", "discordu kapat", "close discord", "Discord'u kapat"], close("Discord"));
-        check(&["paint"], open("Paint"));
-        check(&["disk", "temizlik"], Command::Page { page: "disk".into() });
-        check(&["servis", "servisleri aç", "services"], Command::Page { page: "services".into() });
-        check(&["bluetooth"], Command::WindowsPage { target: "ms-settings:bluetooth".into() });
         let dark = |value| Command::Tweak { id: "darkApps".into(), value };
-        check(&["karanlık temayı kapat", "dark mode off"], dark(0));
-        check(&["karanlık tema aç", "dark mode on"], dark(1));
+        let page = |id: &str| Command::Page { page: id.into() };
+        check(&["open chrome"], open("Google Chrome"));
+        check(&["close discord"], close("Discord"));
+        check(&["paint"], open("Paint"));
+        check(&["disk", "cache"], page("disk"));
+        check(&["bluetooth", "headphones"], Command::SystemPage { target: "ms-settings:bluetooth".into() });
+        check(&["dark mode off"], dark(0));
+        check(&["dark mode on"], dark(1));
+        in_language(Language::Turkish, || {
+            check(&["chrome aç", "chrome'u aç", "chrome başlat"], open("Google Chrome"));
+            check(&["discord kapat", "discordu kapat", "Discord'u kapat"], close("Discord"));
+            check(&["disk", "temizlik", "cache"], page("disk"));
+            check(&["servis", "servisleri aç", "services"], page("services"));
+            check(&["karanlık temayı kapat", "koyu temayı kapat", "dark mode off"], dark(0));
+            check(&["karanlık tema aç"], dark(1));
+        });
         assert!(context().suggest_at("", NOW).is_empty());
         assert!(context().suggest_at("qwertyz", NOW).is_empty());
         // Both things that can be done with it.
@@ -635,9 +619,42 @@ mod tests {
         assert!(both.contains(&open("Discord")) && both.contains(&close("Discord")), "{both:?}");
     }
 
+    /// The window shows these as examples and names, so they have to work.
+    #[test]
+    fn examples_of_every_language() {
+        for &language in Language::ALL {
+            in_language(language, || {
+                check(&[&t!("volume 30")], level(MASTER, 0.3));
+                check(&[&t!("brightness 60")], Command::Brightness { percent: 60 });
+                check(&[&t!("shut down in 45 min")], after(PowerAction::ShutDown, 45));
+                check(&[&t!("dark theme off")], Command::Tweak { id: "darkApps".into(), value: 0 });
+                let all = t!("Volume 30, close Chrome, shut down in 45 min…").replace('…', "");
+                let [volume, close, shut] = all.split([',', '،', '、', '，']).collect::<Vec<_>>()[..] else {
+                    panic!("{}: not three examples: {all}", language.code())
+                };
+                check(&[volume], level(MASTER, 0.3));
+                check(&[close], Command::CloseProgram { id: "Google Chrome".into() });
+                check(&[shut], after(PowerAction::ShutDown, 45));
+                for action in [
+                    PowerAction::ShutDown,
+                    PowerAction::Restart,
+                    PowerAction::Sleep,
+                    PowerAction::Hibernate,
+                    PowerAction::Lock,
+                    PowerAction::SignOut,
+                ] {
+                    check(&[&action_name(action)], Command::Power { action });
+                }
+                check(&[&t!("Turn off the screen")], Command::ScreenOff);
+                check(&[&t!("Next track")], Command::Media { button: Button::Next });
+                check(&[&t!("Previous track")], Command::Media { button: Button::Previous });
+            });
+        }
+    }
+
     #[test]
     fn titles() {
-        in_turkish(|| {
+        in_language(Language::Turkish, || {
             let title = |input: &str| context().suggest_at(input, NOW)[0].title.clone();
             assert_eq!(title("23:30 kapat"), "Kapat: 23:30");
             assert_eq!(title("90 dk sonra uyut"), "Uyku: 1 sa 30 dk sonra");

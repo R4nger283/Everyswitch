@@ -1,6 +1,6 @@
 // Starts the page: the rail on the left, the strip at the bottom and the command box.
 
-import { button, glyph, h, picture, quiet, setElevated, speak, t } from "./kit.js";
+import { button, glyph, h, linux, picture, quiet, settle, speak, t } from "./kit.js";
 import { desk } from "./pages/desk.js";
 import { devices } from "./pages/devices.js";
 import { disk } from "./pages/disk.js";
@@ -14,7 +14,7 @@ import { programs } from "./pages/programs.js";
 import { services } from "./pages/services.js";
 import { settings } from "./pages/settings.js";
 import { startup } from "./pages/startup.js";
-import { windows } from "./pages/windows.js";
+import { system } from "./pages/system.js";
 import { act, call, pageLeft, say, setVisible, strip, whenUndone } from "./program.js";
 import * as timer from "./timer.js";
 import * as vitals from "./vitals.js";
@@ -22,33 +22,32 @@ import * as vitals from "./vitals.js";
 const { listen } = window.__TAURI__.event;
 
 const app = await call("start");
+settle(app);
 speak(app.language, app.texts);
-setElevated(app.elevated);
-timer.setHibernation(app.hibernation);
+timer.setHibernation(app.offers.hibernation);
 
-/** The words after the name are for the command box, in both languages and without Turkish letters. */
 const GROUPS = [
   [
-    { id: "desk", name: t("Desk"), sign: "faders", open: desk, keywords: "masa mixer ses volume sahne scene ana home" },
-    { id: "display", name: t("Display"), sign: "monitor", open: display, keywords: "ekran monitor cozunurluk resolution hertz kontrast" },
-    { id: "power", name: t("Power"), sign: "power", open: power, keywords: "guc uyku sleep zamanlayici timer plan" },
+    { id: "desk", name: t("Desk"), sign: "faders", open: desk },
+    { id: "display", name: t("Display"), sign: "monitor", open: display },
+    { id: "power", name: t("Power"), sign: "power", open: power },
   ],
   [
-    { id: "programs", name: t("Running programs"), sign: "pulse", open: programs, keywords: "calisan programlar gorev yoneticisi task manager islem surec process pencere" },
-    { id: "installed", name: t("Installed programs"), sign: "apps", open: installed, keywords: "yuklu programlar kaldir uninstall guncelle update uygulama app" },
-    { id: "startup", name: t("Startup"), sign: "bolt", open: startup, keywords: "acilis baslangic autostart otomatik" },
-    { id: "services", name: t("Services"), sign: "gears", open: services, keywords: "servisler hizmet services" },
+    { id: "programs", name: t("Running programs"), sign: "pulse", open: programs },
+    { id: "installed", name: t("Installed programs"), sign: "apps", open: installed },
+    { id: "startup", name: t("Startup"), sign: "bolt", open: startup },
+    { id: "services", name: t("Services"), sign: "gears", open: services },
   ],
   [
-    { id: "disk", name: t("Disk"), sign: "disk", open: disk, keywords: "temizlik temizle cleanup yer alan bos space cache onbellek" },
-    { id: "network", name: t("Network"), sign: "globe", open: network, keywords: "ag internet dns ping ip wifi baglanti" },
-    { id: "devices", name: t("Devices"), sign: "devices", open: devices, keywords: "aygitlar donanim hardware bluetooth kamera" },
-    { id: "windows", name: t("Windows settings"), sign: "paint", open: windows, keywords: "windows ayarlari tema theme gorev cubugu fare mouse klavye" },
+    { id: "disk", name: t("Disk"), sign: "disk", open: disk },
+    { id: "network", name: t("Network"), sign: "globe", open: network },
+    { id: "devices", name: t("Devices"), sign: "devices", open: devices },
+    { id: "system", name: t("System settings"), sign: "paint", open: system },
   ],
   [
-    { id: "console", name: t("Command line"), sign: "prompt", open: commandLine, keywords: "komut satiri powershell terminal cmd" },
-    { id: "history", name: t("History"), sign: "history", open: history, keywords: "gecmis geri al undo" },
-    { id: "settings", name: t("Settings"), sign: "settings", open: settings, keywords: "everyswitch ayarlari uygulama dil language" },
+    { id: "console", name: t("Command line"), sign: "prompt", open: commandLine },
+    { id: "history", name: t("History"), sign: "history", open: history },
+    { id: "settings", name: t("Settings"), sign: "settings", open: settings },
   ],
 ];
 const PAGES = GROUPS.flat();
@@ -80,15 +79,16 @@ function go(id) {
 
 const link = ({ id, name, sign }) => h("button", { type: "button", class: "place", "data-page": id, onclick: () => go(id) }, glyph(sign), name);
 
-const rights = app.elevated
+// On Linux a program with a window doesn't run as administrator.
+const rights = !linux && (app.elevated
   ? h("p", { class: "rights" }, glyph("shield"), t("Administrator"))
-  : button(t("As administrator"), () => act(call("go_elevated", { page: current.id })), { sign: "shield", kind: "rights", title: t("Restart Everyswitch as administrator, so that Windows does not ask each time") });
+  : button(t("As administrator"), () => act(call("go_elevated", { page: current.id })), { sign: "shield", kind: "rights", title: t("Restart Everyswitch as administrator, so that Windows does not ask each time") }));
 
 document.getElementById("rail").append(
   h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), h("span", {}, "Everyswitch")),
   h("button", { type: "button", class: "ask", onclick: () => openBox() }, glyph("search"), h("span", {}, t("What to do?")), h("kbd", {}, "Ctrl K")),
   ...GROUPS.map((group) => h("div", { class: "group" }, group.map(link))),
-  rights,
+  ...[rights].filter(Boolean),
 );
 document.getElementById("strip").append(strip, timer.pill);
 
@@ -172,10 +172,10 @@ function commandBox() {
 }
 
 const signOf = ({ type, action }) =>
-  ({ level: "volume", mute: "volume", brightness: "brightness", screenOff: "moon", media: "play", tweak: "paint", windowsPage: "out", plan: "bolt", scene: "faders", cancelSchedule: "cancel", schedule: "history" })[type] ?? (type === "page" ? "right" : (timer.actions().find(({ id }) => id === action)?.sign ?? "right"));
+  ({ level: "volume", mute: "volume", brightness: "brightness", screenOff: "moon", media: "play", tweak: "paint", systemPage: "out", plan: "bolt", scene: "faders", cancelSchedule: "cancel", schedule: "history" })[type] ?? (type === "page" ? "right" : (timer.actions().find(({ id }) => id === action)?.sign ?? "right"));
 
 /** Programs come and go, so the command box looks again each time. */
-const lookAround = () => call("refresh_suggestions", { pages: PAGES.map(({ id, name, keywords }) => ({ id, name, keywords })) });
+const lookAround = () => call("refresh_suggestions", { pages: PAGES.map(({ id, name }) => ({ id, name })) });
 
 // ---- keys, visibility ------------------------------------------------------------------------
 

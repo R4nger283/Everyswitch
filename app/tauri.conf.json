@@ -13,7 +13,7 @@
         "default-src": "'none'",
         "script-src": "'self'",
         "style-src": "'self'",
-        "img-src": "'self' http://icon.localhost",
+        "img-src": "'self' icon: http://icon.localhost",
         "connect-src": "'self' ipc: http://ipc.localhost",
         "base-uri": "'none'",
         "form-action": "'none'",
@@ -26,7 +26,7 @@
     "targets": ["nsis"],
     "icon": ["icons/icon.ico"],
     "publisher": "R4nger283",
-    "shortDescription": "Control everything on your Windows computer from one window",
+    "shortDescription": "Control everything on your computer from one window",
     "licenseFile": "../LICENSE",
     "windows": {
       "nsis": {

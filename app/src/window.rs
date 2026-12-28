@@ -1,22 +1,25 @@
 //! The one window of the program. While only the icon next to the clock is needed there is none, because the browser
 //! engine behind it takes twenty times the memory of everything else.
 
+#[cfg_attr(windows, path = "window/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "window/linux.rs")]
+mod system;
+
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
 use everyswitch_core::lang;
 use everyswitch_core::settings::{self, Theme};
-use everyswitch_core::{Error, elevation, storage, t, win};
+use everyswitch_core::{Error, elevation, storage, t};
 use tauri::webview::{Color, NewWindowResponse, WebviewWindowBuilder};
-use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WindowEvent};
-use windows::Win32::Graphics::Dwm::{DWMWA_BORDER_COLOR, DWMWA_CAPTION_COLOR, DwmSetWindowAttribute};
-use windows::Win32::UI::WindowsAndMessaging::{MB_ICONERROR, MessageBoxW};
-use windows::core::{HSTRING, w};
+use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WindowEvent, Wry};
 
 use crate::{commands, hotkey, icons, tray};
 
 const LABEL: &str = "main";
+/// Opens the command box as well.
+pub const BOX_FLAG: &str = "--box";
 /// How long a closed window is kept. It opens at once when somebody needs it again.
 const KEPT: Duration = Duration::from_secs(60);
 
@@ -58,20 +61,18 @@ pub fn error(error: tauri::Error) -> Error {
     Error::new(error.to_string())
 }
 
-pub fn run(page: Option<String>, hidden: bool) {
-    // These would let somebody else decide which browser engine runs here, maybe with the rights of an administrator.
-    for name in ["BROWSER_EXECUTABLE_FOLDER", "USER_DATA_FOLDER", "ADDITIONAL_BROWSER_ARGUMENTS", "RELEASE_CHANNEL_PREFERENCE"] {
-        // No other thread is running yet.
-        unsafe { std::env::remove_var(format!("WEBVIEW2_{name}")) };
-    }
-    win::init_com();
+pub fn run(page: Option<String>, hidden: bool, to_command_box: bool) {
+    system::prepare();
     let settings = settings::current();
     lang::set(settings.language.unwrap_or_else(lang::of_the_system));
     *lock(&PAGE) = page;
+    BOX_WANTED.store(to_command_box, Ordering::Relaxed);
 
     let mut builder = tauri::Builder::default();
     if !testing::is_on() {
-        builder = builder.plugin(tauri_plugin_single_instance::init(|app, _, _| show(app, false)));
+        builder = builder.plugin(tauri_plugin_single_instance::init(|app, arguments, _| {
+            show(app, arguments.iter().any(|a| a == BOX_FLAG))
+        }));
     }
     let app = icons::register(builder)
         .invoke_handler(commands::handler())
@@ -98,8 +99,7 @@ pub fn run(page: Option<String>, hidden: bool) {
             _ => {}
         }),
         Err(error) => {
-            let text = HSTRING::from(t!("Everyswitch could not start: {0}", error));
-            unsafe { MessageBoxW(None, &text, w!("Everyswitch"), MB_ICONERROR) };
+            system::complain(&t!("Everyswitch could not start: {0}", error));
             std::process::exit(1);
         }
     }
@@ -116,25 +116,17 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
         .maximized(settings.maximized)
         .theme(tauri_theme(settings.theme))
         .data_directory(folder)
-        .browser_accelerator_keys(false)
         .disable_drag_drop_handler()
-        .on_navigation(|url| url.host_str() == Some("tauri.localhost"))
+        .on_navigation(system::is_our_page)
         .on_new_window(|_, _| NewWindowResponse::Deny);
-    window = match testing::port() {
-        // Beside the screen and without ever taking the focus: somebody may be working or playing meanwhile.
-        Some(port) => window
-            .additional_browser_args(&format!("--remote-debugging-port={port}"))
-            .position(-4000.0, 0.0)
-            .skip_taskbar(true)
-            .focusable(false)
-            .focused(false),
+    if testing::is_on() {
+        window = testing::prepare(window);
+    } else {
         // Shown when its page is ready.
-        None => window.prevent_overflow().center().visible(false),
-    };
-    let window = window.build()?;
-    if let Ok(handle) = window.hwnd() {
-        win::set_main_window(handle.0 as isize);
+        window = window.prevent_overflow().center().visible(false);
     }
+    let window = system::tune(window).build()?;
+    system::is_built(&window);
     paint_frame(&window);
     // If the page never says that it is ready, an empty window still tells more than none.
     let late = app.clone();
@@ -149,7 +141,7 @@ fn build(app: &AppHandle) -> tauri::Result<WebviewWindow> {
 
 fn tauri_theme(theme: Theme) -> Option<tauri::Theme> {
     match theme {
-        Theme::Windows => None,
+        Theme::System => None,
         Theme::Dark => Some(tauri::Theme::Dark),
         Theme::Light => Some(tauri::Theme::Light),
     }
@@ -162,18 +154,13 @@ pub fn set_theme(app: &AppHandle, theme: Theme) {
     }
 }
 
-/// The title bar gets the color of the page below it. Windows 10 doesn't know how, and that is fine.
+/// The title bar gets the color of the page below it, where that is possible.
 fn paint_frame(window: &WebviewWindow) {
     let dark = window.theme().is_ok_and(|theme| theme == tauri::Theme::Dark);
     // The same color as `--rail` in ui/style.css.
     let (red, green, blue) = if dark { (0x0B, 0x19, 0x16) } else { (0xB2, 0xCB, 0xBD) };
     let _ = window.set_background_color(Some(Color(red, green, blue, 255)));
-    let color = u32::from_le_bytes([red, green, blue, 0]);
-    if let Ok(handle) = window.hwnd() {
-        for part in [DWMWA_CAPTION_COLOR, DWMWA_BORDER_COLOR] {
-            let _ = unsafe { DwmSetWindowAttribute(handle, part, (&raw const color).cast(), size_of::<u32>() as u32) };
-        }
-    }
+    system::paint_frame(window, [red, green, blue]);
 }
 
 /// The page is ready. That happens again when a new language was chosen, and then the window may be closed already.
@@ -239,7 +226,7 @@ fn put_away(app: &AppHandle, window: &WebviewWindow) {
             // An update or a cleanup still wants to tell how it went.
             if !commands::is_busy() {
                 *stage = Stage::Missing;
-                win::set_main_window(0);
+                system::is_gone();
                 let _ = app.get_webview_window(LABEL).map(|window| window.destroy());
                 return;
             }
@@ -283,25 +270,33 @@ fn remember_size(window: &WebviewWindow) {
     });
 }
 
-/// The interface test starts the program with a port to talk to. Its window stays outside the screen.
+type Builder<'a> = WebviewWindowBuilder<'a, Wry, AppHandle>;
+
+/// The interface test starts the program with a port to talk to it, see `tools/window.mjs`.
 #[cfg(debug_assertions)]
-pub mod testing {
-    pub fn port() -> Option<u16> {
-        std::env::var("EVERYSWITCH_TEST_PORT").ok()?.parse().ok()
+mod testing {
+    pub fn is_on() -> bool {
+        std::env::var_os("EVERYSWITCH_TEST_PORT").is_some()
     }
 
-    pub fn is_on() -> bool {
-        port().is_some()
+    /// These scripts run before those of the page.
+    pub fn prepare(mut window: super::Builder<'_>) -> super::Builder<'_> {
+        if let Ok(script) = std::env::var("EVERYSWITCH_TEST_WATCH") {
+            window = window.initialization_script(script);
+        }
+        let file = std::env::var("EVERYSWITCH_TEST_SCRIPT").unwrap_or_default();
+        window = window.initialization_script(std::fs::read_to_string(file).unwrap_or_default());
+        super::system::prepare_for_tests(window)
     }
 }
 
 #[cfg(not(debug_assertions))]
-pub mod testing {
-    pub fn port() -> Option<u16> {
-        None
-    }
-
+mod testing {
     pub fn is_on() -> bool {
         false
+    }
+
+    pub fn prepare(window: super::Builder<'_>) -> super::Builder<'_> {
+        window
     }
 }

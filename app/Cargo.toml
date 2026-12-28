@@ -1,6 +1,6 @@
 [package]
 name = "everyswitch"
-description = "Control everything on your Windows computer from one window"
+description = "Control everything on your computer from one window"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -22,7 +22,10 @@ tauri = { version = "2.13.1", features = ["tray-icon"] }
 # Hands a second start over to the window that is open already.
 tauri-plugin-single-instance = "2.5.5"
 
-[dependencies.windows]
+[target.'cfg(target_os = "linux")'.dependencies]
+gtk = "0.19"
+
+[target.'cfg(windows)'.dependencies.windows]
 workspace = true
 features = [
     "Win32_Foundation",

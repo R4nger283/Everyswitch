@@ -1,9 +1,11 @@
-//! Every text of the program has a Turkish translation, and there is none that nobody uses.
+//! Every text of the program is translated into every language, and there is no translation that nobody uses.
 
 #![allow(clippy::unwrap_used, clippy::expect_used, clippy::panic)]
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
+
+use everyswitch_core::lang::Language;
 
 fn files(folder: &Path, kind: &str, found: &mut Vec<PathBuf>) {
     let Ok(entries) = std::fs::read_dir(folder) else { return };
@@ -53,22 +55,25 @@ fn every_text_is_translated() {
         if path.ends_with("macros.rs") {
             continue;
         }
-        for start in ["t!(\"", "t!(\n"] {
-            assert!(start.ends_with('"') || !source.contains(start), "{}: keep the text on the line of t!(", path.display());
-        }
+        let is_cut = source.match_indices("t!(\n").any(|(at, _)| !source[..at].ends_with(char::is_alphanumeric));
+        assert!(!is_cut, "{}: keep the text on the line of t!(", path.display());
         keys(&source, "t!(\"", &mut used);
     }
     let mut scripts = Vec::new();
     files(&root.join("ui"), "js", &mut scripts);
+    // What the start menu and the window for the password say on Linux.
+    scripts.push(root.join("tools/deb.mjs"));
     for path in &scripts {
         keys(&std::fs::read_to_string(path).unwrap(), "t(\"", &mut used);
     }
 
-    let turkish: BTreeMap<String, String> = serde_json::from_str(everyswitch_core::lang::TURKISH_JSON).unwrap();
-    let missing: Vec<&String> = used.iter().filter(|key| !turkish.contains_key(*key)).collect();
-    let unused: Vec<&String> = turkish.keys().filter(|key| !used.contains(*key)).collect();
-    let different: Vec<_> = turkish.iter().filter(|(key, text)| placeholders(key) != placeholders(text)).collect();
-    assert!(missing.is_empty(), "not translated: {missing:#?}");
-    assert!(different.is_empty(), "other placeholders: {different:#?}");
-    assert!(unused.is_empty(), "not used anywhere: {unused:#?}");
+    for language in Language::ALL.iter().filter(|language| **language != Language::English) {
+        let (texts, code) = (language.texts(), language.code());
+        let missing: Vec<&String> = used.iter().filter(|key| !texts.contains_key(*key)).collect();
+        let unused: Vec<&String> = texts.keys().filter(|key| !used.contains(*key)).collect();
+        let different: Vec<_> = texts.iter().filter(|(key, text)| placeholders(key) != placeholders(text)).collect();
+        assert!(missing.is_empty(), "{code}: not translated: {missing:#?}");
+        assert!(different.is_empty(), "{code}: other placeholders: {different:#?}");
+        assert!(unused.is_empty(), "{code}: not used anywhere: {unused:#?}");
+    }
 }

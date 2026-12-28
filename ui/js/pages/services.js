@@ -1,21 +1,22 @@
-// Programs without a window that work in the background, some of them part of Windows.
+// Programs without a window that work in the background, some of them part of the system.
 
-import { add, button, choice, filter, fold, glyph, h, heading, picture, quiet, row, rows, searchBox, shield, t, toggle } from "../kit.js";
+import { add, button, choice, filter, fold, glyph, h, heading, linux, picture, quiet, row, rows, searchBox, shield, t, toggle } from "../kit.js";
 import { act, ask, call, fill } from "../program.js";
 
 export function services(root) {
   const place = h("div", { class: "stack" });
   let elements = [];
   let wanted = "";
-  let withWindows = false;
+  let withSystem = false;
   const nothing = quiet(t("Nothing found"));
+  nothing.hidden = true;
   const search = (text) => {
     wanted = text;
     nothing.hidden = filter(elements, wanted) > 0;
-    // The services of Windows show up when they are searched for by name.
-    for (const element of elements) if (element.windows && !withWindows && !wanted) element.hidden = true;
+    // Those of the system show up when they are searched for by name.
+    for (const element of elements) if (element.system && !withSystem && !wanted) element.hidden = true;
   };
-  const all = h("label", {}, t("Windows services too"), toggle(t("Windows services too"), false, async (on) => ((withWindows = on), search(wanted), true)));
+  const all = h("label", {}, t("System services too"), toggle(t("System services too"), false, async (on) => ((withSystem = on), search(wanted), true)));
   add(root, heading(t("Services"), all, searchBox(t("Search"), search)), place, nothing);
   const read = () =>
     fill(place, () => call("read_services"), (list) => {
@@ -31,15 +32,15 @@ function serviceRow(service) {
   const { id, name } = service;
   const states = { stopped: t("Stopped"), starting: t("Starting"), stopping: t("Stopping"), running: t("Running"), resuming: t("Starting"), pausing: t("Stopping"), paused: t("Paused") };
   const starts = [
-    ["automatic", t("With Windows")],
-    ["automaticDelayed", t("A little after Windows")],
+    ["automatic", t("At startup")],
+    ["automaticDelayed", t("A little later")],
     ["manual", t("When needed")],
     ["disabled", t("Never")],
   ];
   const step = (step, sign, title) =>
     button("", async () => {
-      if (service.windows && step !== "start") {
-        const sure = await ask(step === "stop" ? t("Stop {0}?", name) : t("Restart {0}?", name), t("This belongs to Windows. Something may stop working until it runs again."), step === "stop" ? t("Stop") : t("Restart"), { danger: true });
+      if (service.system && step !== "start") {
+        const sure = await ask(step === "stop" ? t("Stop {0}?", name) : t("Restart {0}?", name), t("This belongs to the system. Something may stop working until it runs again."), step === "stop" ? t("Stop") : t("Restart"), { danger: true });
         if (!sure) return;
       }
       if (await act(call("change_service", { service: id, name, step }))) await again();
@@ -58,9 +59,9 @@ function serviceRow(service) {
     h("span", { class: "state" }, states[service.state]),
     shield(),
     running ? [step("restart", "restart", t("Restart")), step("stop", "stop", t("Stop"))] : step("start", "play", t("Start")),
-    choice(t("When {0} starts", name), starts, service.startType, async (startType) => {
-      if (startType === "disabled" && service.windows) {
-        const sure = await ask(t("Turn {0} off?", name), t("This belongs to Windows. Something may stop working until you turn it on again."), t("Turn off"), { danger: true });
+    choice(t("When {0} starts", name), starts.filter(([kind]) => !linux || kind !== "automaticDelayed"), service.startType, async (startType) => {
+      if (startType === "disabled" && service.system) {
+        const sure = await ask(t("Turn {0} off?", name), t("This belongs to the system. Something may stop working until you turn it on again."), t("Turn off"), { danger: true });
         if (!sure) return undefined;
       }
       return act(call("set_service_start", { service: id, name, startType }));
@@ -68,6 +69,6 @@ function serviceRow(service) {
   );
   element.title = service.description;
   element.words = fold(`${name} ${id} ${service.description}`);
-  element.windows = service.windows;
+  element.system = service.system;
   return element;
 }

@@ -1,6 +1,6 @@
 // Room on the disks: what can be cleaned up and what takes the most of it.
 
-import { add, button, choice, glyph, h, heading, number, panel, percent, quiet, shield, size, t, tabs } from "../kit.js";
+import { add, button, choice, glyph, h, heading, linux, number, panel, percent, quiet, shield, size, t, tabs } from "../kit.js";
 import { act, ask, call, channel, fill, say } from "../program.js";
 
 export function disk(root) {
@@ -25,12 +25,12 @@ export function disk(root) {
   views.show(0);
 }
 
-function driveBar({ letter, name, total, free }) {
+function driveBar({ id, name, total, free }) {
   const used = (100 * (total - free)) / total;
   const kind = used > 95 ? "critical" : used > 88 ? "tight" : "";
-  const bar = h("div", { class: `bar ${kind}`, role: "meter", "aria-label": t("Used on {0}", letter), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(used) }, h("i"));
+  const bar = h("div", { class: `bar ${kind}`, role: "meter", "aria-label": t("Used on {0}", id), "aria-valuemin": 0, "aria-valuemax": 100, "aria-valuenow": Math.round(used) }, h("i"));
   bar.firstChild.style.width = `${used}%`;
-  return h("div", { class: "drive panel" }, h("h2", {}, `${name} (${letter}:)`), bar, h("span", { class: "detail" }, t("{0} free of {1}", size(free), size(total))));
+  return h("div", { class: "drive panel" }, h("h2", {}, `${name} (${id})`), bar, h("span", { class: "detail" }, t("{0} free of {1}", size(free), size(total))));
 }
 
 // ---- cleaning up -----------------------------------------------------------------------------
@@ -62,7 +62,7 @@ function cleanup(place, readDrives) {
   async function clean() {
     const kinds = chosen().filter((line) => line.bytes);
     const names = kinds.map((line) => line.name).join(", ");
-    if (!(await ask(t("Delete {0}?", total.textContent), t("{0}. This does not go to the Recycle Bin.", names), t("Delete"), { danger: true }))) return;
+    if (!(await ask(t("Delete {0}?", total.textContent), linux ? t("{0}. This does not go to the trash.", names) : t("{0}. This does not go to the Recycle Bin.", names), t("Delete"), { danger: true }))) return;
     const freed = await act(call("clean", { kinds: kinds.map((line) => line.id) }));
     if (freed !== undefined) say(t("{0} freed", size(freed)));
     readDrives();
@@ -84,10 +84,10 @@ function cleanup(place, readDrives) {
 
 function explore(place, drives, readDrives) {
   const result = h("div", { class: "stack" });
-  const drive = choice(t("Drive"), drives.map(({ letter, name }) => [`${letter}:\\`, `${name} (${letter}:)`]), `${drives[0]?.letter}:\\`);
+  const drive = choice(t("Drive"), drives.map(({ id, name, root }) => [root, `${name} (${id})`]), drives[0]?.root);
   const look = async () => {
     const progress = quiet(t("Counting…"));
-    const heard = channel(({ files, place }) => (progress.textContent = t("{0} files so far, now in {1}", number(files), place)));
+    const heard = channel(({ files, place }) => (progress.textContent = t("Files so far: {0}, now in {1}", number(files), place)));
     result.replaceChildren(h("div", { class: "line" }, button(t("Stop"), () => call("stop_job", { name: "analyze" })), progress));
     try {
       show(await call("analyze", { path: drive.value, channel: heard }));
@@ -100,12 +100,8 @@ function explore(place, drives, readDrives) {
     if (folder) show(folder);
   };
 
-  function show({ folder, items }) {
-    const steps = folder.path.split("\\").filter(Boolean);
-    const crumbs = steps.map((step, i) => {
-      const path = i ? steps.slice(0, i + 1).join("\\") : `${step}\\`;
-      return i === steps.length - 1 ? h("strong", {}, step) : h("button", { type: "button", class: "crumb", onclick: () => open(path) }, step, glyph("right"));
-    });
+  function show({ folder, above, items }) {
+    const crumbs = [...above.map(({ name, path }) => h("button", { type: "button", class: "crumb", onclick: () => open(path) }, name, glyph("right"))), h("strong", {}, folder.name)];
     const largest = items[0]?.size ?? 1;
     // Files below 5 MB are only counted, see core/src/disk.rs. Nobody frees space with those.
     const shown = items.slice(0, 100);
@@ -113,7 +109,7 @@ function explore(place, drives, readDrives) {
     result.replaceChildren(
       panel(
         "",
-        h("div", { class: "crumbs" }, crumbs, h("span", { class: "detail" }, t("{0} in {1} files", size(folder.size), number(folder.files)))),
+        h("div", { class: "crumbs" }, crumbs, h("span", { class: "detail" }, t("{0}, files: {1}", size(folder.size), number(folder.files)))),
         h("div", { class: "rows sizes" }, shown.map((item) => sizeRow(item, folder, largest))),
         rest > 0 && quiet(t("{0} in small files", size(rest))),
       ),
@@ -135,14 +131,14 @@ function explore(place, drives, readDrives) {
       h("span", { class: "figure" }, size(item.size)),
       h("span", { class: "figure dim" }, percent((100 * item.size) / Math.max(folder.size, 1))),
       button("", () => act(call("show_in_folder", { path: item.path })), { sign: "folder", title: t("Show in folder"), kind: "round" }),
-      button("", () => recycle(item), { sign: "delete", title: item.protected ?? t("Move to the Recycle Bin"), kind: "round", disabled: Boolean(item.protected) }),
+      button("", () => recycle(item), { sign: "delete", title: item.protected ?? (linux ? t("Move to the trash") : t("Move to the Recycle Bin")), kind: "round", disabled: Boolean(item.protected) }),
     );
   }
 
   async function recycle(item) {
     const room = item.shared ? t("Only {0} becomes free, because the rest is also in another folder.", size(item.size - item.shared)) : "";
-    if (!(await ask(t("Move {0} to the Recycle Bin?", item.name), `${t("{0}. You can get it back from there.", size(item.size))} ${room}`, t("Move"), { danger: true }))) return;
-    const folder = await act(call("recycle", { path: item.path }), t("Moved to the Recycle Bin: {0}", item.name));
+    if (!(await ask(linux ? t("Move {0} to the trash?", item.name) : t("Move {0} to the Recycle Bin?", item.name), `${t("{0}. You can get it back from there.", size(item.size))} ${room}`, t("Move"), { danger: true }))) return;
+    const folder = await act(call("recycle", { path: item.path }), linux ? t("Moved to the trash: {0}", item.name) : t("Moved to the Recycle Bin: {0}", item.name));
     if (folder?.folder) show(folder);
     readDrives();
   }

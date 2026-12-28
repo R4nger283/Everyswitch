@@ -83,7 +83,12 @@ unsafe fn read(task: &IRegisteredTask) -> windows::core::Result<Option<Task>> {
             break;
         }
     }
-    Ok(Some(Task { path: task.Path()?.to_string(), name: task.Name()?.to_string(), command, enabled: task.Enabled()?.as_bool() }))
+    Ok(Some(Task {
+        path: task.Path()?.to_string(),
+        name: task.Name()?.to_string(),
+        command,
+        enabled: task.Enabled()?.as_bool(),
+    }))
 }
 
 pub fn is_enabled(path: &str) -> Result<bool> {

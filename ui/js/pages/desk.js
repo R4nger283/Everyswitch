@@ -22,7 +22,9 @@ function mixer() {
   let state = { outputs: [], inputs: [] };
   const output = choice(t("Speakers"), [], "", chooseDevice(() => state.outputs));
   const input = choice(t("Microphone"), [], "", chooseDevice(() => state.inputs));
-  const channels = h("div", { class: "channels" });
+  const silent = quiet(t("No speaker or headphones found"));
+  silent.hidden = true;
+  const channels = h("div", { class: "channels" }, silent);
 
   const showDevices = (select, devices) => {
     select.parentElement.hidden = devices.length === 0;
@@ -33,6 +35,7 @@ function mixer() {
     showDevices(output, state.outputs);
     showDevices(input, state.inputs);
     order = state.faders.map((fader) => fader.id);
+    silent.hidden = order.length > 0;
     for (const [id, strip] of strips) {
       if (!order.includes(id)) {
         strip.remove();
@@ -93,7 +96,7 @@ function fader(name, value, change) {
   range.addEventListener("pointerdown", () => (held = true));
   range.addEventListener("pointerup", () => (held = false));
   range.addEventListener("pointercancel", () => (held = false));
-  // The wheel turns the volume up and down, like in the volume mixer of Windows.
+  // The wheel turns the volume up and down, like in other volume mixers.
   const wheel = (event) => {
     event.preventDefault();
     range.value = Number(range.value) - Math.sign(event.deltaY) * 2;
@@ -104,7 +107,7 @@ function fader(name, value, change) {
     range,
     wheel,
     show(percentage) {
-      // Windows repeats our own changes a moment later. They must not pull the fader out of the hand.
+      // The system repeats our own changes a moment later. They must not pull the fader out of the hand.
       if (held || Date.now() - touched < 400) return;
       range.value = percentage;
       output.textContent = number(percentage);
@@ -135,7 +138,7 @@ function soundStrip({ id, name, path }) {
   });
   const own = id === "master" || isMicrophone;
   const icon = own ? h("span", { class: "picture" }, glyph(isMicrophone ? "microphone" : "speaker")) : picture(path, "speaker");
-  const element = h("div", { class: "channel", "data-kind": own ? id : "program" }, output, h("div", { class: "throw" }, h("span", { class: "meter" }, level), range), mute, icon, h("span", { class: "name", title: name }, name));
+  const element = h("div", { class: "channel", "data-kind": own ? id : "program" }, output, h("div", { class: "throw" }, h("span", { class: "meter" }, level), h("span", { class: "way" }, range)), mute, icon, h("span", { class: "name", title: name }, name));
   element.addEventListener("wheel", wheel, { passive: false });
   element.show = (state) => {
     show(Math.round(state.level * 100));
@@ -153,7 +156,7 @@ function soundStrip({ id, name, path }) {
 function brightnessStrip(value) {
   const name = t("Brightness");
   const { output, range, wheel } = fader(name, value, newestOnly((percentage) => call("set_control", { device: null, control: "brightness", percent: percentage })));
-  const element = h("div", { class: "channel", "data-kind": "brightness" }, output, h("div", { class: "throw" }, range), h("span", { class: "picture" }, glyph("brightness")), h("span", { class: "name" }, name));
+  const element = h("div", { class: "channel", "data-kind": "brightness" }, output, h("div", { class: "throw" }, h("span", { class: "way" }, range)), h("span", { class: "picture" }, glyph("brightness")), h("span", { class: "name" }, name));
   element.addEventListener("wheel", wheel, { passive: false });
   return element;
 }

@@ -115,7 +115,7 @@ pub fn apply(name: &str) -> Result<Vec<String>> {
     };
     if let Some(output) = &scene.output {
         if !sound.outputs.iter().any(|device| device.id == *output) {
-            check(t!("audio device (not plugged in)"), Err(Error::win32(1167)));
+            check(t!("audio device (not plugged in)"), Err(Error::unknown()));
         } else if audio::defaults_like(output)? != Some((output.clone(), scene.calls.clone())) {
             check(t!("audio device"), audio::make_default(output, scene.calls.as_deref()));
         }

@@ -1,4 +1,4 @@
-//! The icon next to the clock.
+//! The icon in the tray, next to the clock.
 
 use everyswitch_core::{Result, audio, t};
 use tauri::menu::{Menu, MenuEvent, MenuItem, PredefinedMenuItem};
@@ -12,7 +12,18 @@ const ID: &str = "tray";
 pub fn set(app: &AppHandle, on: bool) -> Result<()> {
     // Also when it is there already: the language of its menu may have changed.
     app.remove_tray_by_id(ID);
-    if on { build(app).map(drop).map_err(window::error) } else { Ok(()) }
+    if on && is_offered() { build(app).map(drop).map_err(window::error) } else { Ok(()) }
+}
+
+/// Whether this desktop shows such icons. GNOME needs an extension for it, which Ubuntu has.
+#[cfg(target_os = "linux")]
+pub fn is_offered() -> bool {
+    everyswitch_core::linux::has_tray()
+}
+
+#[cfg(windows)]
+pub fn is_offered() -> bool {
+    true
 }
 
 /// Whether closing the window leaves something to click on.

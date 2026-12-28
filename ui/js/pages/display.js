@@ -52,6 +52,11 @@ function monitorPanel(monitor, read) {
 async function tryOut(monitor, resolution, hz, read) {
   const [width, height] = resolution.split("x").map(Number);
   const mode = { width, height, hz };
+  if (monitor.asksItself) {
+    // The desktop shows its own question. Whatever the answer is, it takes a moment.
+    if (await act(call("keep_mode", { device: monitor.device, mode }))) setTimeout(read, 1500);
+    return;
+  }
   if (!(await act(call("try_mode", { device: monitor.device, mode })))) return;
   // Without an answer the old picture comes back: an unreadable one can't be clicked away.
   if (await ask(t("Does the picture look right?"), t("{0} × {1} at {2} Hz", width, height, hz), t("Keep it"), { seconds: 15 })) {
@@ -62,16 +67,16 @@ async function tryOut(monitor, resolution, hz, read) {
   read();
 }
 
-const links = () =>
-  panel(
-    t("In the settings of Windows"),
-    h(
-      "div",
-      { class: "chips" },
-      [
-        ["ms-settings:nightlight", t("Night light")],
-        ["ms-settings:display", t("Display scale and HDR")],
-        ["ms-settings:display-advancedgraphics", t("Graphics preference per game")],
-      ].map(([target, name]) => button(name, () => act(call("open_windows_page", { target })), { kind: "chip", sign: "out" })),
-    ),
-  );
+/** What only the settings of the system have. */
+function links() {
+  const chips = h("div", { class: "chips" });
+  const element = panel(t("In the settings of the system"), chips);
+  element.hidden = true;
+  call("read_system_pages")
+    .then((pages) => {
+      chips.append(...pages.filter((page) => page.display).map(({ name, target }) => button(name, () => act(call("open_system_page", { target })), { kind: "chip", sign: "out" })));
+      element.hidden = !chips.childElementCount;
+    })
+    .catch(() => {});
+  return element;
+}

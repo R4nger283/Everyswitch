@@ -1,64 +1,36 @@
 //! Drives, cleanup and what takes up space.
 
+#[cfg_attr(windows, path = "disk/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "disk/linux.rs")]
+mod system;
+
 use std::collections::{BTreeMap, HashMap};
-use std::fs::{self, Metadata, OpenOptions};
-use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-use std::os::windows::io::AsRawHandle;
+use std::fs::{self, Metadata};
 use std::path::{Component, Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, UNIX_EPOCH};
 
 use serde::Serialize;
-use windows::Win32::Foundation::HANDLE;
-use windows::Win32::Storage::FileSystem::{
-    BY_HANDLE_FILE_INFORMATION, FILE_READ_ATTRIBUTES, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle, GetLogicalDrives,
-    GetVolumeInformationW,
-};
-use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
-use windows::Win32::UI::Shell::{
-    FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING, FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_LocalAppData,
-    FOLDERID_Music, FOLDERID_Pictures, FOLDERID_Profile, FOLDERID_ProgramData, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86,
-    FOLDERID_RoamingAppData, FOLDERID_Videos, SHERB_NOCONFIRMATION, SHERB_NOPROGRESSUI, SHERB_NOSOUND, SHEmptyRecycleBinW,
-    SHFILEOPSTRUCTW, SHFileOperationW, SHQUERYRBINFO, SHQueryRecycleBinW,
-};
-use windows::core::{HSTRING, PCWSTR};
 
-use crate::{Error, Result, power, services, t, win};
+use crate::{Error, Result, power, t, time};
+use system::{bin_contents, empty_bin, folders_of, is_elsewhere, is_ours, on_disk, twin_of, work_quietly};
+
+pub use system::{clean_for_the_system, drives, kinds, recycle, why_protected};
+
+/// The kind that isn't a folder like the others.
+const BIN: &str = "recycleBin";
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Drive {
-    pub letter: char,
+    /// What people call it, like `C:` or `/home`.
+    pub id: String,
+    /// Its topmost folder.
+    pub root: PathBuf,
     pub name: String,
     pub total: u64,
     pub free: u64,
-}
-
-pub fn drives() -> Vec<Drive> {
-    const REMOVABLE: u32 = 2;
-    const FIXED: u32 = 3;
-    let present = unsafe { GetLogicalDrives() };
-    let read = |letter: char| {
-        let root = HSTRING::from(format!("{letter}:\\"));
-        let (mut label, mut total, mut free) = ([0u16; 64], 0u64, 0u64);
-        unsafe {
-            let kind = GetDriveTypeW(&root);
-            if kind != REMOVABLE && kind != FIXED {
-                return None;
-            }
-            // An empty card reader fails here.
-            GetDiskFreeSpaceExW(&root, Some(&mut free), Some(&mut total), None).ok()?;
-            let _ = GetVolumeInformationW(&root, Some(&mut label), None, None, None, None);
-            let name = match win::text(&label) {
-                label if !label.is_empty() => label,
-                _ if kind == REMOVABLE => t!("Removable disk"),
-                _ => t!("Local disk"),
-            };
-            Some(Drive { letter, name, total, free })
-        }
-    };
-    ('A'..='Z').enumerate().filter(|(i, _)| present >> i & 1 == 1).filter_map(|(_, letter)| read(letter)).collect()
 }
 
 // ---- cleanup -------------------------------------------------------------------------------
@@ -79,50 +51,14 @@ pub struct Amount {
     pub files: u64,
 }
 
-pub fn kinds() -> [CleanupKind; 7] {
-    let kind = |id, name, description, needs_admin, recommended| CleanupKind { id, name, description, needs_admin, recommended };
-    [
-        kind(
-            "temp",
-            t!("Temporary files"),
-            t!("Left behind by programs, older than 3 days and the last start"),
-            false,
-            true,
-        ),
-        kind("crashDumps", t!("Crash dumps"), t!("Files left by programs that crashed"), false, true),
-        kind("windowsTemp", t!("Windows temporary files"), t!("Older than 3 days in C:\\Windows\\Temp"), true, true),
-        kind("recycleBin", t!("Recycle Bin"), t!("Once emptied, its contents are gone for good"), false, false),
-        kind("shaderCache", t!("Game shader cache"), t!("Games stutter a little on the next start, then it's rebuilt"), false, false),
-        kind("packageCaches", t!("Developer caches"), t!("Downloads of npm, pip and NuGet; fetched again when needed"), false, false),
-        kind("updateDownloads", t!("Downloaded Windows updates"), t!("Pending updates will be downloaded again"), true, false),
-    ]
-}
-
-fn folders_of(kind: &str) -> Vec<PathBuf> {
-    let local = |names: &[&str]| {
-        let base = win::folder(&FOLDERID_LocalAppData);
-        // Without a base the names alone would mean the current folder.
-        if base.as_os_str().is_empty() { Vec::new() } else { names.iter().map(|name| base.join(name)).collect() }
-    };
-    match kind {
-        "temp" => vec![std::env::temp_dir()],
-        "crashDumps" => local(&["CrashDumps", r"Microsoft\Windows\WER\ReportArchive", r"Microsoft\Windows\WER\ReportQueue"]),
-        "windowsTemp" => vec![win::windows_folder().join("Temp")],
-        "shaderCache" => local(&[r"NVIDIA\DXCache", r"NVIDIA\GLCache", "D3DSCache", r"AMD\DxCache"]),
-        "packageCaches" => local(&[r"npm-cache\_cacache", r"pip\cache", r"NuGet\v3-cache"]),
-        "updateDownloads" => vec![win::windows_folder().join(r"SoftwareDistribution\Download")],
-        _ => Vec::new(),
-    }
-}
-
-/// Only files older than this are touched, in ticks. A temporary file newer than the last start of Windows
-/// may still be in use by a running program.
-fn cutoff(kind: &str) -> u64 {
+/// Only files older than this are touched, in milliseconds since 1970. A temporary file newer than the last start of
+/// the computer may still be in use by a running program.
+fn cutoff(kind: &str) -> i64 {
     const THREE_DAYS: i64 = 3 * 24 * 3600 * 1000;
     const MARGIN: i64 = 5 * 60 * 1000;
     match kind {
-        "temp" | "windowsTemp" => win::ticks_from_unix_ms((win::now_ms() - THREE_DAYS).min(power::last_boot() - MARGIN)),
-        _ => u64::MAX,
+        "temp" | "windowsTemp" => (time::now_ms() - THREE_DAYS).min(power::last_boot() - MARGIN),
+        _ => i64::MAX,
     }
 }
 
@@ -130,22 +66,33 @@ struct Found {
     path: PathBuf,
     folder: bool,
     size: u64,
-    time: u64,
+    /// Milliseconds since 1970.
+    time: i64,
+    /// Belongs to this user.
+    ours: bool,
 }
 
-/// Everything in one folder. Junctions and symbolic links are neither listed nor followed.
+/// Everything in one folder. Links are neither listed nor followed.
 fn entries(folder: &Path) -> Vec<Found> {
-    const REPARSE_POINT: u32 = 0x400;
     let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
     let read = |entry: fs::DirEntry| {
         let data = entry.metadata().ok()?;
-        if data.file_attributes() & REPARSE_POINT != 0 {
+        if is_elsewhere(&data) {
             return None;
         }
-        let folder = data.is_dir();
+        let ms = |time: std::io::Result<std::time::SystemTime>| {
+            time.ok()?.duration_since(UNIX_EPOCH).ok().map(|time| time.as_millis() as i64)
+        };
+        let (folder, created, modified) = (data.is_dir(), ms(data.created()), ms(data.modified()));
         // A freshly extracted file can carry an old modified date, so the newer of the two dates counts.
-        let time = if folder { data.creation_time() } else { data.creation_time().max(data.last_write_time()) };
-        Some(Found { path: entry.path(), folder, size: if folder { 0 } else { data.file_size() }, time })
+        let time = if folder { created.or(modified) } else { created.max(modified) };
+        Some(Found {
+            path: entry.path(),
+            folder,
+            size: if folder { 0 } else { on_disk(&data) },
+            time: time.unwrap_or(i64::MAX),
+            ours: is_ours(&data),
+        })
     };
     entries.flatten().filter_map(read).collect()
 }
@@ -172,14 +119,21 @@ fn stopped<T>(cancel: &AtomicBool, value: T) -> Result<T> {
     if cancel.load(Ordering::Relaxed) { Err(Error::cancelled(t!("Canceled"))) } else { Ok(value) }
 }
 
-pub fn measure(kind: &str, cancel: &AtomicBool) -> Result<Amount> {
-    if kind == "recycleBin" {
-        return Ok(recycle_bin());
-    }
+/// Whether something is old enough, and nobody else's unless the kind is for the whole computer.
+fn counts(kind: &str) -> impl Fn(&Found) -> bool + Sync {
+    let for_everybody = kinds().iter().any(|known| known.id == kind && known.needs_admin);
     let cutoff = cutoff(kind);
+    move |found| found.time < cutoff && (found.ours || for_everybody)
+}
+
+pub fn measure(kind: &str, cancel: &AtomicBool) -> Result<Amount> {
+    if let Some(amount) = system::measure_other(kind) {
+        return Ok(amount);
+    }
+    let counts = counts(kind);
     let (bytes, files) = (AtomicU64::new(0), AtomicU64::new(0));
     let count = |found: &[Found]| {
-        let old = found.iter().filter(|f| !f.folder && f.time < cutoff);
+        let old = found.iter().filter(|f| !f.folder && counts(f));
         let (size, number) = old.fold((0, 0), |(size, number), f| (size + f.size, number + 1));
         bytes.fetch_add(size, Ordering::Relaxed);
         files.fetch_add(number, Ordering::Relaxed);
@@ -203,26 +157,20 @@ pub fn measure(kind: &str, cancel: &AtomicBool) -> Result<Amount> {
     stopped(cancel, Amount { bytes: bytes.into_inner(), files: files.into_inner() })
 }
 
-fn recycle_bin() -> Amount {
-    let mut info = SHQUERYRBINFO { cbSize: size_of::<SHQUERYRBINFO>() as u32, ..Default::default() };
-    let _ = unsafe { SHQueryRecycleBinW(None, &mut info) };
-    Amount { bytes: info.i64Size.max(0) as u64, files: info.i64NumItems.max(0) as u64 }
-}
-
 /// Deletes what [`measure`] counted. Files in use stay.
 pub fn clean(kind: &str, cancel: &AtomicBool) -> Result<Amount> {
-    if kind == "recycleBin" {
-        let before = recycle_bin();
+    if kind == BIN {
+        let before = bin_contents();
         if before.files > 0 {
-            unsafe { SHEmptyRecycleBinW(None, None, SHERB_NOCONFIRMATION | SHERB_NOPROGRESSUI | SHERB_NOSOUND)? };
+            empty_bin()?;
         }
         return Ok(before);
     }
-    let cutoff = cutoff(kind);
+    let counts = counts(kind);
     let mut done = Amount::default();
     for root in folders_of(kind) {
         // The full list first: deleting changes the dates of the folders.
-        let old: Vec<Found> = walk(&root, cancel).into_iter().filter(|f| f.time < cutoff).collect();
+        let old: Vec<Found> = walk(&root, cancel).into_iter().filter(|f| counts(f)).collect();
         for file in old.iter().filter(|f| !f.folder) {
             stopped(cancel, ())?;
             if fs::remove_file(&file.path).is_ok() {
@@ -236,22 +184,6 @@ pub fn clean(kind: &str, cancel: &AtomicBool) -> Result<Amount> {
         }
     }
     Ok(done)
-}
-
-/// For the elevated helper.
-pub fn clean_for_the_system(kind: &str) -> Result<()> {
-    const WINDOWS_UPDATE: &str = "wuauserv";
-    let cancel = AtomicBool::new(false);
-    // The service is stopped for a moment so that the folder isn't cleaned while Windows Update uses it.
-    let pause = kind == "updateDownloads" && services::state(WINDOWS_UPDATE)? == services::State::Running;
-    if pause {
-        services::run(WINDOWS_UPDATE, services::Step::Stop)?;
-    }
-    let result = clean(kind, &cancel);
-    if pause {
-        services::run(WINDOWS_UPDATE, services::Step::Start)?;
-    }
-    result.map(drop)
 }
 
 // ---- what takes up space -------------------------------------------------------------------
@@ -309,6 +241,8 @@ pub struct Item {
 }
 
 struct Scan {
+    /// Folders where another drive begins.
+    others: Vec<PathBuf>,
     nodes: Vec<Node>,
     waiting: Vec<(u32, PathBuf)>,
     busy: usize,
@@ -319,13 +253,15 @@ struct Scan {
 /// Adds up a folder. Uses 4 low-priority threads so that a running game doesn't notice.
 /// `progress` hears a few times a second how many files were counted and where.
 pub fn analyze(root: &Path, cancel: &AtomicBool, progress: &(dyn Fn(u64, &Path) + Sync)) -> Result<Tree> {
-    let top = Node { folder: true, ..Default::default() };
-    let start = Scan { nodes: vec![top], waiting: vec![(0, root.to_owned())], busy: 0, files: 0, reported: Instant::now() };
+    let top = Node { name: name_of(root), folder: true, ..Default::default() };
+    let others = system::other_drives_below(root);
+    let start =
+        Scan { others, nodes: vec![top], waiting: vec![(0, root.to_owned())], busy: 0, files: 0, reported: Instant::now() };
     let (scan, changed) = (Mutex::new(start), Condvar::new());
     std::thread::scope(|scope| {
         for _ in 0..4 {
             scope.spawn(|| {
-                let _ = unsafe { SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL) };
+                work_quietly();
                 scan_folders(&scan, &changed, cancel, progress);
             });
         }
@@ -359,7 +295,9 @@ fn scan_folders(scan: &Mutex<Scan>, changed: &Condvar, cancel: &AtomicBool, prog
         for child in children {
             if child.folder {
                 let place = (state.nodes.len() as u32, path.join(&child.name));
-                state.waiting.push(place);
+                if !state.others.contains(&place.1) {
+                    state.waiting.push(place);
+                }
             }
             state.nodes.push(child);
         }
@@ -373,8 +311,6 @@ fn scan_folders(scan: &Mutex<Scan>, changed: &Condvar, cancel: &AtomicBool, prog
 
 /// The small files of a folder, and a node for everything else in it.
 fn scan_folder(id: u32, path: &Path) -> (Sum, Vec<Node>) {
-    // Files that are only in the cloud (OneDrive) take no space here.
-    const NOT_ON_DISK: u32 = 0x0044_1000;
     let (mut small, mut children) = (Sum::default(), Vec::new());
     let Ok(entries) = fs::read_dir(path) else { return (small, children) };
     for entry in entries.flatten() {
@@ -382,11 +318,11 @@ fn scan_folder(id: u32, path: &Path) -> (Sum, Vec<Node>) {
         if data.is_symlink() {
             continue;
         }
-        let here = if data.is_dir() || data.file_attributes() & NOT_ON_DISK != 0 { 0 } else { data.file_size() };
+        let here = if data.is_dir() { 0 } else { on_disk(&data) };
         if data.is_dir() || here >= SMALLEST_LISTED {
             let name = entry.file_name().to_string_lossy().into_owned();
             let own = Sum { bytes: here, files: u64::from(!data.is_dir()) };
-            let twin = if data.is_dir() { None } else { twin_of(&entry.path()) };
+            let twin = if data.is_dir() { None } else { twin_of(&entry.path(), &data) };
             children.push(Node { name, parent: id, folder: data.is_dir(), own, twin, ..Default::default() });
         } else {
             small.bytes += here;
@@ -394,15 +330,6 @@ fn scan_folder(id: u32, path: &Path) -> (Sum, Vec<Node>) {
         }
     }
     (small, children)
-}
-
-/// Opening a file takes much longer than listing it, so this is only asked for the large ones.
-fn twin_of(path: &Path) -> Option<Twin> {
-    let file = OpenOptions::new().access_mode(FILE_READ_ATTRIBUTES.0).open(path).ok()?;
-    let mut facts = BY_HANDLE_FILE_INFORMATION::default();
-    unsafe { GetFileInformationByHandle(HANDLE(file.as_raw_handle()), &mut facts) }.ok()?;
-    let file = u64::from(facts.nFileIndexHigh) << 32 | u64::from(facts.nFileIndexLow);
-    (facts.nNumberOfLinks > 1).then_some(Twin { file, names: facts.nNumberOfLinks })
 }
 
 /// Drops the small nodes. A parent is never smaller than its child, so no node loses its parent.
@@ -423,6 +350,12 @@ fn keep_large(mut nodes: Vec<Node>) -> Vec<Node> {
         }
     }
     kept
+}
+
+/// What a folder is called; a drive has the name people know, like `C:`.
+pub fn name_of(path: &Path) -> String {
+    let name = path.file_name().map(|name| name.to_string_lossy().into_owned());
+    name.unwrap_or_else(|| path.to_string_lossy().trim_end_matches('\\').to_owned())
 }
 
 impl Tree {
@@ -518,79 +451,4 @@ impl Tree {
         self.nodes[at].parent = at as u32;
         self.add_up();
     }
-}
-
-/// Why deleting this would break Windows or an installed program. `None`: it may be deleted.
-pub fn why_protected(path: &Path) -> Option<String> {
-    let path = std::path::absolute(path).unwrap_or_else(|_| path.to_owned());
-    let folded = |path: &Path| path.to_string_lossy().trim_end_matches('\\').to_lowercase();
-    let own = folded(&path);
-    // Is `child` the folder `parent` itself or inside it?
-    let under = |child: &str, parent: &str| {
-        !parent.is_empty() && child.strip_prefix(parent).is_some_and(|rest| rest.is_empty() || rest.starts_with('\\'))
-    };
-    if own.len() <= 2 {
-        return Some(t!("This is the drive itself"));
-    }
-    let known = |id| folded(&win::folder(id));
-    let drive = &own[..2];
-    let (parent, name) = own.rsplit_once('\\').unwrap_or((drive, ""));
-    let at_the_top = |names: &[&str]| names.iter().any(|name| under(&own, &format!("{drive}\\{name}")));
-    if under(&own, &folded(&win::windows_folder())) {
-        return Some(t!("Files of Windows itself"));
-    }
-    if [&FOLDERID_ProgramFiles, &FOLDERID_ProgramFilesX86].into_iter().any(|id| under(&own, &known(id))) {
-        return Some(t!("An installed program; remove it on the Installed programs page"));
-    }
-    if under(&own, &known(&FOLDERID_ProgramData)) {
-        return Some(t!("Shared data of programs"));
-    }
-    if at_the_top(&["system volume information", "$recycle.bin", "recovery", "boot", "efi", "$winreagent", "bootmgr"]) {
-        return Some(t!("Files of Windows itself"));
-    }
-    if parent == drive && name.ends_with(".sys") {
-        return Some(t!("The memory file of Windows"));
-    }
-    let profile = known(&FOLDERID_Profile);
-    if under(&profile, &own) {
-        return Some(t!("Your user folder is inside this"));
-    }
-    let main = [
-        &FOLDERID_LocalAppData,
-        &FOLDERID_RoamingAppData,
-        &FOLDERID_Desktop,
-        &FOLDERID_Documents,
-        &FOLDERID_Pictures,
-        &FOLDERID_Videos,
-        &FOLDERID_Music,
-    ];
-    if main.into_iter().any(|id| under(&known(id), &own)) {
-        return Some(t!("One of the main folders Windows uses"));
-    }
-    (parent == profile && name.starts_with("ntuser")).then(|| t!("Files of Windows itself"))
-}
-
-/// Moves something to the Recycle Bin. `false` when the user stopped it.
-/// If it doesn't fit, Windows itself asks before deleting for good.
-pub fn recycle(path: &Path) -> Result<bool> {
-    if let Some(reason) = why_protected(path) {
-        return Err(Error::new(reason));
-    }
-    let mut list: Vec<u16> = path.to_string_lossy().encode_utf16().collect();
-    list.extend([0, 0]);
-    let (status, aborted) = win::on_shell_thread(|| {
-        let mut operation = SHFILEOPSTRUCTW {
-            hwnd: win::main_window(),
-            wFunc: FO_DELETE,
-            pFrom: PCWSTR(list.as_ptr()),
-            fFlags: (FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_WANTNUKEWARNING).0 as u16,
-            ..Default::default()
-        };
-        let status = unsafe { SHFileOperationW(&mut operation) };
-        (status, operation.fAnyOperationsAborted.as_bool())
-    });
-    if status != 0 && !aborted {
-        return Err(Error::with_code(status, t!("Could not be moved to the Recycle Bin; it may be in use")));
-    }
-    Ok(!aborted)
 }

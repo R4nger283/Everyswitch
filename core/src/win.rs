@@ -5,7 +5,6 @@ use std::path::PathBuf;
 use std::process::Command;
 use std::sync::Once;
 use std::sync::atomic::{AtomicIsize, Ordering};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 use windows::Win32::Foundation::{FILETIME, HWND, WIN32_ERROR};
 use windows::Win32::System::Com::{
@@ -44,7 +43,7 @@ pub unsafe fn take(text: PWSTR) -> String {
 }
 
 pub fn check(code: WIN32_ERROR) -> Result<()> {
-    if code.0 == 0 { Ok(()) } else { Err(Error::win32(code.0 as i32)) }
+    if code.0 == 0 { Ok(()) } else { Err(Error::system(code.0 as i32)) }
 }
 
 pub fn ticks(time: FILETIME) -> u64 {
@@ -58,10 +57,6 @@ pub fn unix_ms(ticks: u64) -> i64 {
 
 pub fn ticks_from_unix_ms(ms: i64) -> u64 {
     ((ms + 11_644_473_600_000).max(0) as u64) * 10_000
-}
-
-pub fn now_ms() -> i64 {
-    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_millis() as i64)
 }
 
 /// One of the folders Windows knows by an id, or an empty path if this computer has none.

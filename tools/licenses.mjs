@@ -1,4 +1,5 @@
-// Collects the licenses of everything that is inside everyswitch.exe into ui/licenses.txt, which the settings page shows.
+// Collects the licenses of everything that is inside the program, on Windows or on Linux, into ui/licenses.txt, which
+// the settings page shows.
 //
 //   node tools/licenses.mjs           writes the file
 //   node tools/licenses.mjs --check   only tells whether it is up to date
@@ -9,7 +10,7 @@ import { dirname, join } from "node:path";
 
 const ROOT = join(import.meta.dirname, "..");
 const FILE = join(ROOT, "ui", "licenses.txt");
-const TARGET = "x86_64-pc-windows-msvc";
+const TARGETS = ["x86_64-pc-windows-msvc", "x86_64-unknown-linux-gnu"];
 
 const cargo = (...args) => execFileSync("cargo", [...args, "--offline"], { cwd: ROOT, encoding: "utf8", maxBuffer: 1 << 28, stdio: ["ignore", "pipe", "inherit"] });
 const tidy = (text) => text.replace(/^\uFEFF/, "").replace(/[ \t]*\r?\n/g, "\n").trim();
@@ -38,9 +39,9 @@ function needed(expression) {
 
 function crates() {
   // What runs only while building is not in the program.
-  const tree = cargo("tree", "-p", "everyswitch", "--target", TARGET, "--prefix", "none", "--format", "{p}", "--edges", "normal,no-proc-macro");
-  const shipped = new Set([...tree.matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`));
-  const { packages } = JSON.parse(cargo("metadata", "--format-version", "1", "--filter-platform", TARGET));
+  const tree = (target) => cargo("tree", "-p", "everyswitch", "--target", target, "--prefix", "none", "--format", "{p}", "--edges", "normal,no-proc-macro");
+  const shipped = new Set([...TARGETS.map(tree).join("\n").matchAll(/^(\S+) v(\S+)/gm)].map(([, name, version]) => `${name} ${version}`));
+  const { packages } = JSON.parse(cargo("metadata", "--format-version", "1", ...TARGETS.flatMap((target) => ["--filter-platform", target])));
   return packages
     .filter(({ name, version, source }) => source && shipped.has(`${name} ${version}`))
     .map(({ name, version, license, authors, repository, manifest_path }) => {
@@ -74,6 +75,7 @@ const byText = new Map();
 const remember = (text, title) => byText.set(text, [...(byText.get(text) ?? []), title]);
 for (const crate of all) for (const text of new Set(textsOf(crate, all))) remember(text, crate.title);
 remember(mit("The Rust Project Developers (see https://thanks.rust-lang.org)"), "Rust standard library");
+remember(mit("2020 Microsoft Corporation"), "Fluent UI System Icons");
 // The crate webview2-com-sys brings this library along without a word about its license. The text is from
 // https://www.nuget.org/packages/Microsoft.Web.WebView2 and has to be compared again when the crate is updated.
 if (!all.some(({ title }) => title === "webview2-com-sys 0.39.1")) throw new Error("webview2-com-sys is new: look at the license of its loader again");

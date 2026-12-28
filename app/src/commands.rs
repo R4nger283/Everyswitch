@@ -13,9 +13,12 @@ use std::time::Duration;
 use everyswitch_core::audio::{self, Update};
 use everyswitch_core::command_box::{self, Command, Context, Suggestion};
 use everyswitch_core::display::{self, Control, Mode};
+use everyswitch_core::error::{DENIED, INVALID, NOT_FOUND};
 use everyswitch_core::history::{self, Line};
 use everyswitch_core::input::{self, Number};
 use everyswitch_core::lang::{self, Language};
+#[cfg(windows)]
+use everyswitch_core::operation::Own;
 use everyswitch_core::operation::{self, Action};
 use everyswitch_core::power::{self, PowerAction, Schedule};
 use everyswitch_core::processes::{self, Priority, Program};
@@ -23,8 +26,8 @@ use everyswitch_core::services::{self, StartType, Step};
 use everyswitch_core::settings::{self, Settings, Theme};
 use everyswitch_core::startup::{self, Source};
 use everyswitch_core::{
-    Error, Result, apps, console, devices, disk, elevation, files, installed, media, metrics, network, open_windows, scenes, t,
-    text, tweaks, windows_pages,
+    Error, Result, apps, console, devices, disk, elevation, files, installed, media, metrics, network, open_windows, scenes,
+    system_pages, t, text, tweaks,
 };
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, Invoke};
@@ -35,21 +38,97 @@ use crate::{hotkey, tray, window};
 
 pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
     tauri::generate_handler![
-        start, ready, change_settings, set_autostart, go_elevated, open_project_page,
-        read_history, undo,
-        suggest, refresh_suggestions, run_suggestion,
-        watch_sound, stop_sound, watch_metrics, stop_metrics, set_level, set_muted, choose_audio_device, press_media,
-        monitors, monitor_controls, set_control, try_mode, keep_mode, restore_mode, turn_off_screen,
-        power_state, power_now, schedule, cancel_schedule, keep_awake, choose_plan, set_timeout, restart_to_firmware,
-        read_scenes, save_scene, apply_scene, delete_scene,
-        programs, program_state, close_program, end_program, end_process, freeze_program, set_priority, block_internet,
-        show_in_folder, restart_explorer, read_windows, change_window,
-        read_apps, open_app, read_installed, uninstall, open_folder, has_winget, find_updates, install_update,
-        read_startup, set_startup, read_services, change_service, set_service_start,
-        drives, cleanup_kinds, measure, clean, analyze, folder, recycle, stop_job,
-        read_network, set_dns, flush_dns, ping, connections, read_devices, set_device,
-        read_tweaks, set_tweak, read_input, set_input, read_windows_pages, open_windows_page,
-        run_console, stop_console,
+        start,
+        ready,
+        change_settings,
+        set_autostart,
+        #[cfg(windows)]
+        go_elevated,
+        open_project_page,
+        read_history,
+        undo,
+        suggest,
+        refresh_suggestions,
+        run_suggestion,
+        watch_sound,
+        stop_sound,
+        watch_metrics,
+        stop_metrics,
+        set_level,
+        set_muted,
+        choose_audio_device,
+        press_media,
+        monitors,
+        monitor_controls,
+        set_control,
+        try_mode,
+        keep_mode,
+        restore_mode,
+        turn_off_screen,
+        power_state,
+        power_now,
+        schedule,
+        cancel_schedule,
+        keep_awake,
+        choose_plan,
+        set_timeout,
+        restart_to_firmware,
+        read_scenes,
+        save_scene,
+        apply_scene,
+        delete_scene,
+        programs,
+        program_state,
+        close_program,
+        end_program,
+        end_process,
+        freeze_program,
+        set_priority,
+        #[cfg(windows)]
+        block_internet,
+        #[cfg(windows)]
+        restart_explorer,
+        show_in_folder,
+        read_windows,
+        change_window,
+        read_apps,
+        open_app,
+        read_installed,
+        goes_with,
+        uninstall,
+        #[cfg(windows)]
+        open_folder,
+        can_update,
+        find_updates,
+        install_update,
+        read_startup,
+        set_startup,
+        read_services,
+        change_service,
+        set_service_start,
+        drives,
+        cleanup_kinds,
+        measure,
+        clean,
+        analyze,
+        folder,
+        recycle,
+        stop_job,
+        read_network,
+        set_dns,
+        flush_dns,
+        ping,
+        connections,
+        read_devices,
+        set_device,
+        read_tweaks,
+        set_tweak,
+        read_input,
+        set_input,
+        read_system_pages,
+        open_system_page,
+        run_console,
+        stop_console,
     ]
 }
 
@@ -76,14 +155,14 @@ pub fn is_busy() -> bool {
     BUSY.load(Ordering::Relaxed) > 0 || lock(&CONSOLE).is_some()
 }
 
-/// Talking to Windows takes time, so it happens away from the thread that keeps the window alive.
+/// Talking to the system takes time, so it happens away from the thread that keeps the window alive.
 async fn background<T: Send + 'static>(work: impl FnOnce() -> Result<T> + Send + 'static) -> Result<T> {
     let busy = Busy::new();
     let work = move || {
         let _busy = busy;
         work()
     };
-    tauri::async_runtime::spawn_blocking(work).await.unwrap_or_else(|_| Err(Error::win32(1)))
+    tauri::async_runtime::spawn_blocking(work).await.unwrap_or_else(|_| Err(Error::unknown()))
 }
 
 /// Makes a change that can be undone.
@@ -105,9 +184,14 @@ fn on_or_off(name: &str, on: bool) -> String {
 #[serde(rename_all = "camelCase")]
 struct Start {
     version: &'static str,
+    /// "windows" or "linux".
+    system: &'static str,
+    offers: Offers,
     language: Language,
-    /// The Turkish texts by their English ones. Empty in English.
-    texts: BTreeMap<String, String>,
+    /// The code of each language we speak, and what its speakers call it.
+    languages: Vec<(&'static str, &'static str)>,
+    /// The texts by their English ones. Empty in English.
+    texts: &'static BTreeMap<String, String>,
     settings: Settings,
     /// The page to open.
     page: String,
@@ -116,6 +200,16 @@ struct Start {
     hidden: bool,
     elevated: bool,
     autostart: bool,
+}
+
+/// What not every computer has.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct Offers {
+    tray: bool,
+    hotkey: bool,
+    /// Programs can see each other's windows.
+    open_windows: bool,
     hibernation: bool,
 }
 
@@ -124,18 +218,24 @@ async fn start() -> Result<Start> {
     background(|| {
         let settings = settings::current();
         let language = lang::current();
-        let texts = if language == Language::Turkish { serde_json::from_str(lang::TURKISH_JSON)? } else { BTreeMap::new() };
         Ok(Start {
             version: env!("CARGO_PKG_VERSION"),
+            system: std::env::consts::OS,
+            offers: Offers {
+                tray: tray::is_offered(),
+                hotkey: hotkey::is_offered(),
+                open_windows: open_windows::are_visible(),
+                hibernation: power::can_hibernate(),
+            },
             language,
-            texts,
+            languages: Language::ALL.iter().map(|language| (language.code(), language.own_name())).collect(),
+            texts: language.texts(),
             page: window::wanted_page().unwrap_or_else(|| settings.page.clone()),
             command_box: window::is_box_wanted(),
             settings,
             hidden: !window::is_seen(),
             elevated: elevation::is_elevated(),
-            autostart: startup::starts_with_windows(),
-            hibernation: power::can_hibernate(),
+            autostart: startup::starts_by_itself(),
         })
     })
     .await
@@ -189,11 +289,12 @@ async fn change_settings(app: AppHandle, change: SettingsChange) -> Result<Setti
 
 #[tauri::command]
 async fn set_autostart(on: bool) -> Result<Line> {
-    let title = if on { t!("Start Everyswitch with Windows") } else { t!("Don't start Everyswitch with Windows") };
-    change(title, startup::start_with_windows(on)?).await
+    let title = if on { t!("Start Everyswitch at sign-in") } else { t!("Don't start Everyswitch at sign-in") };
+    change(title, startup::start_by_itself(on)?).await
 }
 
 /// Starts again with the rights of an administrator, on the same page.
+#[cfg(windows)]
 #[tauri::command]
 async fn go_elevated(app: AppHandle, page: String) -> Result<()> {
     background(move || elevation::reopen_elevated(&page)).await?;
@@ -272,7 +373,8 @@ static METRICS: Mutex<Option<Repeating>> = Mutex::new(None);
 #[tauri::command]
 fn watch_metrics(channel: Channel<Vitals>) {
     let repeating = Repeating::start(Duration::from_secs(1), move || {
-        let _ = channel.send(Vitals { metrics: metrics::read(), playing: media::now_playing(), schedule: power::scheduled() });
+        let _ =
+            channel.send(Vitals { metrics: metrics::read(), playing: media::now_playing(), schedule: power::scheduled() });
     });
     *lock(&METRICS) = Some(repeating);
 }
@@ -463,7 +565,10 @@ async fn program_state(id: String) -> Result<ProgramState> {
         let is_first = |process: &&processes::Process| program.processes.iter().all(|other| other.pid != process.parent);
         Ok(ProgramState {
             priority: program.processes.iter().find(is_first).and_then(|process| processes::priority(process.pid)),
+            #[cfg(windows)]
             blocked: program.path.is_some_and(|path| network::is_blocked(&path)),
+            #[cfg(not(windows))]
+            blocked: false,
         })
     })
     .await
@@ -484,7 +589,9 @@ fn end(title: String, processes: &[processes::Process]) -> Result<Line> {
     for process in processes {
         match processes::terminate(process.pid, process.started) {
             // It belongs to another user or runs with more rights than we do.
-            Err(error) if error.code == 5 => refused.push(Action::Terminate { pid: process.pid, started: process.started }),
+            Err(error) if error.code == DENIED => {
+                refused.push(Action::Terminate { pid: process.pid, started: process.started })
+            }
             result => result?,
         }
     }
@@ -519,17 +626,19 @@ async fn freeze_program(id: String, freeze: bool) -> Result<()> {
 async fn set_priority(id: String, priority: Priority) -> Result<()> {
     background(move || {
         // Some processes of a program may refuse, like the sandbox of a browser. One that agrees is enough.
-        let results: Vec<Result<()>> = program(&id)?.processes.iter().map(|p| processes::set_priority(p.pid, priority)).collect();
+        let results: Vec<Result<()>> =
+            program(&id)?.processes.iter().map(|p| processes::set_priority(p.pid, priority)).collect();
         if results.iter().any(Result::is_ok) { Ok(()) } else { results.into_iter().next().unwrap_or(Ok(())) }
     })
     .await
 }
 
+#[cfg(windows)]
 #[tauri::command]
 async fn block_internet(path: String, blocked: bool) -> Result<Line> {
     let name = files::friendly_name(&path);
     let title = if blocked { t!("Kept off the internet: {0}", name) } else { t!("Back on the internet: {0}", name) };
-    change(title, vec![Action::InternetBlock { program: path, blocked }]).await
+    change(title, vec![Action::Own(Own::InternetBlock { program: path, blocked })]).await
 }
 
 #[tauri::command]
@@ -537,6 +646,7 @@ async fn show_in_folder(path: String) -> Result<()> {
     background(move || files::show_in_folder(&path)).await
 }
 
+#[cfg(windows)]
 #[tauri::command]
 async fn restart_explorer() -> Result<()> {
     background(processes::restart_explorer).await
@@ -589,23 +699,31 @@ async fn read_installed() -> Result<Vec<installed::Program>> {
     background(|| Ok(installed::list())).await
 }
 
+/// The names of what is removed together with it.
+#[tauri::command]
+async fn goes_with(id: String) -> Result<Vec<String>> {
+    background(move || installed::goes_with(&id)).await
+}
+
 #[tauri::command]
 async fn uninstall(id: String) -> Result<()> {
     background(move || installed::uninstall(&id)).await
 }
 
+/// Linux spreads a program over many folders.
+#[cfg(windows)]
 #[tauri::command]
 async fn open_folder(path: String) -> Result<()> {
     background(move || {
         // Only folders: this must not become a way to start something.
-        if Path::new(&path).is_dir() { files::open(&path) } else { Err(Error::win32(3)) }
+        if Path::new(&path).is_dir() { files::open(&path) } else { Err(Error::system(NOT_FOUND)) }
     })
     .await
 }
 
 #[tauri::command]
-async fn has_winget() -> Result<bool> {
-    background(|| Ok(installed::has_winget())).await
+async fn can_update() -> Result<bool> {
+    background(|| Ok(installed::can_update())).await
 }
 
 #[tauri::command]
@@ -627,11 +745,10 @@ async fn read_startup() -> Result<Vec<startup::Item>> {
 
 #[tauri::command]
 async fn set_startup(source: Source, id: String, name: String, enabled: bool) -> Result<Line> {
-    let title = if enabled { t!("Starts with Windows: {0}", name) } else { t!("No longer starts with Windows: {0}", name) };
+    let title = if enabled { t!("Starts by itself: {0}", name) } else { t!("No longer starts by itself: {0}", name) };
     let action = |admin| vec![Action::Startup { source, id: id.clone(), enabled, admin }];
     match change(title.clone(), action(false)).await {
-        // Some tasks belong to the computer and some to the user; only trying tells.
-        Err(error) if error.code == 5 && source == Source::ScheduledTask => change(title, action(true)).await,
+        Err(error) if error.code == DENIED && source.may_need_admin() => change(title, action(true)).await,
         result => result,
     }
 }
@@ -654,8 +771,8 @@ async fn change_service(service: String, name: String, step: Step) -> Result<Lin
 #[tauri::command]
 async fn set_service_start(service: String, name: String, start_type: StartType) -> Result<Line> {
     let kind = match start_type {
-        StartType::AutomaticDelayed => t!("a little after Windows"),
-        StartType::Automatic => t!("with Windows"),
+        StartType::AutomaticDelayed => t!("a little later"),
+        StartType::Automatic => t!("at startup"),
         StartType::Manual => t!("when needed"),
         StartType::Disabled => t!("disabled"),
     };
@@ -672,11 +789,11 @@ async fn drives() -> Result<Vec<disk::Drive>> {
 
 #[tauri::command]
 async fn cleanup_kinds() -> Result<Vec<disk::CleanupKind>> {
-    background(|| Ok(disk::kinds().into())).await
+    background(|| Ok(disk::kinds())).await
 }
 
 fn kind_of(id: &str) -> Result<disk::CleanupKind> {
-    disk::kinds().into_iter().find(|kind| kind.id == id).ok_or_else(|| Error::win32(87))
+    disk::kinds().into_iter().find(|kind| kind.id == id).ok_or_else(|| Error::system(INVALID))
 }
 
 /// Measured one after another by the page, so one flag is enough for all of them.
@@ -686,7 +803,7 @@ async fn measure(kind: String) -> Result<disk::Amount> {
 }
 
 /// Cleans several kinds and says how much each of them freed. Those for the whole computer are done together, so
-/// that Windows asks only once.
+/// that the system asks only once.
 #[tauri::command]
 async fn clean(kinds: Vec<String>) -> Result<u64> {
     background(move || {
@@ -699,7 +816,8 @@ async fn clean(kinds: Vec<String>) -> Result<u64> {
         }
         if !system.is_empty() {
             // The helper can't tell how much it deleted, so it is measured before and after.
-            let sum = || -> Result<u64> { system.iter().map(|k| Ok(disk::measure(k.id, &AtomicBool::new(false))?.bytes)).sum() };
+            let sum =
+                || -> Result<u64> { system.iter().map(|k| Ok(disk::measure(k.id, &AtomicBool::new(false))?.bytes)).sum() };
             let before = sum()?;
             let actions = system.iter().map(|kind| Action::SystemCleanup { kind: kind.id.to_owned() }).collect();
             operation::run(t!("Cleaned up: {0}", names(&system)), actions)?;
@@ -728,12 +846,29 @@ struct Progress {
 #[derive(Serialize)]
 struct Folder {
     folder: disk::Item,
+    /// The folders it is in, the outermost one first.
+    above: Vec<Above>,
     items: Vec<disk::Item>,
 }
 
+#[derive(Serialize)]
+struct Above {
+    name: String,
+    path: PathBuf,
+}
+
 fn show_folder(path: &Path) -> Result<Folder> {
-    let list = lock(&TREE).as_ref().and_then(|tree| tree.list(path));
-    list.map(|(folder, items)| Folder { folder, items }).ok_or_else(|| Error::win32(3))
+    let tree = lock(&TREE);
+    let listed = tree.as_ref().and_then(|tree| Some((tree.list(path)?, tree.root())));
+    let ((folder, items), root) = listed.ok_or_else(|| Error::system(NOT_FOUND))?;
+    let mut above: Vec<Above> = path
+        .ancestors()
+        .skip(1)
+        .take_while(|path| path.starts_with(root))
+        .map(|path| Above { name: disk::name_of(path), path: path.to_owned() })
+        .collect();
+    above.reverse();
+    Ok(Folder { folder, above, items })
 }
 
 #[tauri::command]
@@ -754,7 +889,7 @@ async fn folder(path: PathBuf) -> Result<Folder> {
     background(move || show_folder(&path)).await
 }
 
-/// Moves something to the Recycle Bin and shows the folder it was in. `None` when the user stopped it.
+/// Moves something to the trash and shows the folder it was in. `None` when the user stopped it.
 #[tauri::command]
 async fn recycle(path: PathBuf) -> Result<Option<Folder>> {
     background(move || {
@@ -762,7 +897,10 @@ async fn recycle(path: PathBuf) -> Result<Option<Folder>> {
             return Ok(None);
         }
         let name = path.file_name().unwrap_or_default().to_string_lossy().into_owned();
-        operation::run(t!("Moved to the Recycle Bin: {0}", name), Vec::new())?;
+        operation::run(
+            if cfg!(windows) { t!("Moved to the Recycle Bin: {0}", name) } else { t!("Moved to the trash: {0}", name) },
+            Vec::new(),
+        )?;
         if let Some(tree) = lock(&TREE).as_mut() {
             tree.remove(&path);
         }
@@ -800,7 +938,7 @@ async fn read_network() -> Result<Network> {
 
 #[tauri::command]
 async fn set_dns(adapter: String, option: String) -> Result<Line> {
-    let option = network::dns_options().into_iter().find(|o| o.id == option).ok_or_else(|| Error::win32(87))?;
+    let option = network::dns_options().into_iter().find(|o| o.id == option).ok_or_else(|| Error::system(INVALID))?;
     let servers = option.servers.iter().map(|&server| server.to_owned()).collect();
     let title = t!("DNS: {0}", option.name);
     change(title, vec![Action::Dns { adapter, servers }]).await
@@ -835,10 +973,10 @@ async fn connections() -> Result<Vec<ProgramConnections>> {
         let mut programs: BTreeMap<String, ProgramConnections> = BTreeMap::new();
         // Programs also talk to each other on the same computer; that is nobody else's business.
         let leaves = |c: &network::Connection| !c.remote.starts_with("127.") && c.remote != "::1";
-        for connection in network::connections().into_iter().filter(|c| c.pid != 0 && leaves(c)) {
+        for connection in network::connections().into_iter().filter(leaves) {
             let path = processes::path_of(connection.pid);
-            let id = processes::program_id(path.as_deref(), "windows");
-            let name = path.as_deref().map_or_else(|| "Windows".to_owned(), files::friendly_name);
+            let id = processes::program_id(path.as_deref(), "system");
+            let name = path.as_deref().map_or_else(|| t!("The system"), files::friendly_name);
             let empty = ProgramConnections { name, path, remote: Vec::new(), listening: Vec::new() };
             let program = programs.entry(id).or_insert(empty);
             if connection.listening {
@@ -870,7 +1008,7 @@ async fn set_device(device: String, name: String, enabled: bool) -> Result<Line>
     change(on_or_off(&name, enabled), vec![Action::Device { device, enabled }]).await
 }
 
-// ---- Windows settings ----------------------------------------------------------------------
+// ---- settings of the system -----------------------------------------------------------------
 
 #[tauri::command]
 async fn read_tweaks() -> Result<Vec<tweaks::Row>> {
@@ -879,7 +1017,7 @@ async fn read_tweaks() -> Result<Vec<tweaks::Row>> {
 
 #[tauri::command]
 async fn set_tweak(id: String, value: u32) -> Result<Line> {
-    let tweak = tweaks::find(&id).ok_or_else(|| Error::win32(87))?;
+    let tweak = tweaks::find(&id).ok_or_else(|| Error::system(INVALID))?;
     change(tweak.title(value), vec![tweak.action(value)]).await
 }
 
@@ -913,13 +1051,13 @@ async fn set_input(name: Number, value: u32) -> Result<Line> {
 }
 
 #[tauri::command]
-async fn read_windows_pages() -> Result<Vec<windows_pages::Page>> {
-    background(|| Ok(windows_pages::all())).await
+async fn read_system_pages() -> Result<Vec<system_pages::Page>> {
+    background(|| Ok(system_pages::all())).await
 }
 
 #[tauri::command]
-async fn open_windows_page(target: String) -> Result<()> {
-    background(move || windows_pages::open(&target)).await
+async fn open_system_page(target: String) -> Result<()> {
+    background(move || system_pages::open(&target)).await
 }
 
 // ---- command line --------------------------------------------------------------------------

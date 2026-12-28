@@ -2,18 +2,24 @@
 // window like a person would. Nothing on the computer is changed.
 //
 //   cargo build -p everyswitch
-//   node tools/ui-test.mjs target/debug/everyswitch.exe [folder for pictures]
+//   node tools/ui-test.mjs target/debug/everyswitch.exe [folder for pictures] [parts, like turkish,normal]
+//   xvfb-run -a node tools/ui-test.mjs target/debug/everyswitch [folder for pictures] [parts]
+//
+// Wayland paints no window that is behind another. There the parts have to run one after the other.
 
 import { join, resolve } from "node:path";
-import { pressEverything } from "./press-everything.mjs";
+import { pressEverything, standIn } from "./press-everything.mjs";
 import { openWindow, wait } from "./window.mjs";
 
-const [exe = "target/debug/everyswitch.exe", pictures] = process.argv.slice(2);
+const [exe = "target/debug/everyswitch.exe", pictures, parts] = process.argv.slice(2);
 const faults = [];
-const PAGES = ["desk", "display", "power", "programs", "installed", "startup", "services", "disk", "network", "devices", "windows", "console", "history", "settings"];
+const PAGES = ["desk", "display", "power", "programs", "installed", "startup", "services", "disk", "network", "devices", "system", "console", "history", "settings"];
 
-// Undoing this deletes a value that is not there.
-const CHANGE = { id: "1", time: Date.now(), title: "A test change", undo: [{ type: "registry", values: [{ root: "HKCU", path: "Software\\Everyswitch test", name: "nothing", value: null }], announce: "nobody" }] };
+const onWindows = process.platform === "win32";
+
+// Undoing this deletes a value that is not there, and on Linux a file that is not there.
+const NOTHING = onWindows ? { type: "registry", values: [{ root: "HKCU", path: "Software\\Everyswitch test", name: "nothing", value: null }], announce: "nobody" } : { type: "autostart", enabled: false };
+const CHANGE = { id: "1", time: Date.now(), title: "A test change", undo: [NOTHING] };
 
 /** Runs in the page: what a person would find ugly or a screen reader would not understand. */
 function lookForFaults() {
@@ -52,6 +58,7 @@ function lookForFaults() {
 
 /** `name` is for the messages; `use` gets the window. */
 async function withWindow(name, options, use) {
+  if (parts && !parts.split(",").includes(name)) return;
   const window = await openWindow({ exe: resolve(exe), ...options });
   const check = (what, fine) => void (fine || faults.push(`${name}: ${what}`));
   const look = async (view) => {
@@ -64,7 +71,7 @@ async function withWindow(name, options, use) {
     faults.push(`${name}: ${error.stack}`);
     if (pictures) await window.picture(join(resolve(pictures), `${name}-failed.png`));
   } finally {
-    for (const problem of window.problems) faults.push(`${name}: ${problem}`);
+    for (const problem of await window.problems()) faults.push(`${name}: ${problem}`);
     await window.close();
   }
 }
@@ -119,14 +126,14 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await window.until("the end of the question", () => !document.querySelector("dialog.question"));
 
   // The command box, with the keyboard only.
-  await window.press("k", { code: "KeyK", keyCode: 75, modifiers: 2 });
+  await window.press("k", { ctrl: true });
   await window.until("the command box", () => document.querySelector("dialog.box[open]"));
   await look("command box");
-  await window.type("windows settings");
+  await window.type("system settings");
   await window.until("suggestions", () => document.querySelectorAll("#found [role=option]").length > 0);
   await look("suggestions");
-  await window.press("Enter", { keyCode: 13 });
-  await window.until("the page", () => document.querySelector("#page").dataset.page === "windows");
+  await window.press("Enter");
+  await window.until("the page", () => document.querySelector("#page").dataset.page === "system");
 
   // Undoing a change.
   await window.go("history");
@@ -140,7 +147,7 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await window.go("desk");
   await window.run(() => document.querySelector(".side form input").focus());
   await window.type("Evening");
-  await window.press("Enter", { keyCode: 13 });
+  await window.press("Enter");
   await window.until("the scene", () => document.querySelector(".scene"));
   await settled(window);
   await look("desk with a scene");
@@ -152,8 +159,8 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   // The command line.
   await window.go("console");
   await window.run(() => document.querySelector("#page .command").focus());
-  await window.type("6 * 7; Write-Error 'that is wrong'");
-  await window.press("Enter", { keyCode: 13 });
+  await window.type(onWindows ? "6 * 7; Write-Error 'that is wrong'" : "echo $((6 * 7)); echo 'that is wrong' >&2");
+  await window.press("Enter");
   await window.until("the answer", () => /42[^]*that is wrong/.test(document.querySelector(".output").textContent));
   check("mistakes are red", (await text(window, ".output .bad")).includes("that is wrong"));
 
@@ -196,22 +203,22 @@ const smallest = () => withWindow("turkish", { port: 9392, settings: { language:
 const normal = () => withWindow("normal", { port: 9393, settings: { language: "en", theme: "light", page: "desk" } }, (window, { look }) => visitAll(window, look));
 
 // What can't be tried for real, because it would update or delete something. These answers are made up.
-const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "en", theme: "dark", page: "installed" } }, async (window, { check, look }) => {
-  await window.pretend(() => {
-    const update = (id, name) => ({ id, name, current: "1.0", available: "1.1" });
-    const folder = (name, size, shared) => ({ name, path: `Z:\\${name}`, folder: true, size: size * 2 ** 30, files: 5, shared: shared * 2 ** 30, protected: null });
-    window.asked = [];
-    return {
-      has_winget: () => true,
-      find_updates: () => [update("Some.Player", "Some Player"), update("Other.Tool", "Other Tool")],
-      install_update({ id }) {
-        window.asked.push(id);
-        if (id === "Other.Tool") throw { code: 5, message: "The installer said no" };
-      },
-      analyze: () => ({ folder: folder("", 30, 0), items: [folder("Game", 20, 15), folder("Videos", 10, 0)] }),
-    };
-  });
-  const rows = (selector) => window.run((selector) => [...document.querySelectorAll(selector)].map((row) => row.innerText.replace(/\s+/g, " ")), selector);
+function madeUpAnswers() {
+  const update = (id, name) => ({ id, name, current: "1.0", available: "1.1" });
+  const folder = (name, size, shared) => ({ name, path: `Z:\\${name}`, folder: true, size: size * 2 ** 30, files: 5, shared: shared * 2 ** 30, protected: null });
+  window.asked = [];
+  return {
+    can_update: () => true,
+    find_updates: () => [update("Some.Player", "Some Player"), update("Other.Tool", "Other Tool")],
+    install_update({ id }) {
+      window.asked.push(id);
+      if (id === "Other.Tool") throw { code: 5, message: "The installer said no" };
+    },
+    analyze: () => ({ folder: folder("Z:", 30, 0), above: [], items: [folder("Game", 20, 15), folder("Videos", 10, 0)] }),
+  };
+}
+const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "en", theme: "dark", page: "installed" }, pretend: madeUpAnswers }, async (window, { check, look }) => {
+  const rows = (selector) => window.run((selector) => [...document.querySelectorAll(selector)].map((row) => row.innerText.replace(/\s+/g, " ").trim()), selector);
   await window.until("the page", () => document.querySelector("#page [role=tab]"));
   await window.click("Update", "#page .tabs");
   await window.until("the button", () => document.querySelector("#page .stack.start button"));
@@ -232,7 +239,7 @@ const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "
   const sizes = await rows(".size-row");
   check("tells which files have a second name", sizes[0].includes("15 GB of it is also in another folder") && !sizes[1].includes("also"));
   await look("sizes");
-  await window.click("Move to the Recycle Bin", ".size-row:first-child");
+  await window.click(onWindows ? "Move to the Recycle Bin" : "Move to the trash", ".size-row:first-child");
   await window.until("the question", () => document.querySelector("dialog.question[open]"));
   check("tells how much room there will be", (await text(window, "dialog.question p")).includes("Only 5 GB becomes free"));
   await look("sizes question");
@@ -240,7 +247,7 @@ const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "
 });
 
 // The command box and the timer at the bottom belong to no page; they are used above.
-const everything = () => withWindow("everything", { port: 9395, settings: { language: "en", theme: "dark", page: "desk" } }, (window, { check }) => pressEverything(window, { pages: PAGES, elsewhere: ["run_suggestion", "cancel_schedule"], check }));
+const everything = () => withWindow("everything", { port: 9395, settings: { language: "en", theme: "dark", page: "desk" }, pretend: standIn }, (window, { check }) => pressEverything(window, { pages: PAGES, elsewhere: ["run_suggestion", "cancel_schedule"], check }));
 
 const started = Date.now();
 // Three at a time, so that a small computer can keep up.

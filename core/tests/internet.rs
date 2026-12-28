@@ -17,22 +17,23 @@ fn ping() {
 }
 
 #[test]
-#[ignore = "forgets the stored addresses, which Windows looks up again by itself"]
+#[ignore = "forgets the stored addresses, which the system looks up again by itself"]
 fn flush_dns() {
     network::flush_dns().unwrap();
 }
 
 #[test]
-#[ignore = "asks winget, which takes a while"]
+#[ignore = "asks the package manager, which takes a while"]
 fn updates() {
-    if !installed::has_winget() {
-        println!("there is no winget here");
+    if !installed::can_update() {
+        println!("there is no package manager here");
         return;
     }
     let updates = installed::find_updates(&AtomicBool::new(false)).unwrap();
     for u in &updates {
-        println!("  {:<40} {} -> {}", u.id, u.current, u.available);
-        assert!(!u.available.is_empty() && !u.id.contains(' ') && !u.name.is_empty());
+        println!("  {:<40} {:<40} {} -> {} {:?}", u.id, u.name, u.current, u.available, u.icon);
+        assert!(!u.id.contains(' ') && !u.name.is_empty());
+        assert!(!u.available.is_empty() || cfg!(not(windows)));
     }
     println!("{} updates", updates.len());
 }

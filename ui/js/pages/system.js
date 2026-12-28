@@ -1,33 +1,37 @@
-// The settings of Windows that people look for most, and the way to all others.
+// The settings of the system that people look for most, and the way to all others.
 
 import { add, button, choice, filter, fold, h, heading, panel, quiet, row, rows, searchBox, shield, slider, t, toggle } from "../kit.js";
 import { act, ask, call, fill } from "../program.js";
 
-export function windows(root) {
+export function system(root) {
   const place = h("div", { class: "stack" });
   let groups = [];
   let wanted = "";
   const nothing = quiet(t("Nothing found"));
+  nothing.hidden = true;
   const search = (text) => {
     wanted = text;
     for (const group of groups) group.element.hidden = filter(group.rows, wanted) === 0;
     nothing.hidden = groups.length === 0 || groups.some((group) => !group.element.hidden);
   };
-  add(root, heading(t("Windows settings"), searchBox(t("Search"), search)), place, nothing);
+  add(root, heading(t("System settings"), searchBox(t("Search"), search)), place, nothing);
   const read = () =>
-    fill(place, async () => Promise.all([call("read_tweaks"), call("read_input"), call("read_windows_pages")]), ([tweaks, input, pages]) => {
+    fill(place, async () => Promise.all([call("read_tweaks"), call("read_input"), call("read_system_pages")]), ([tweaks, input, pages]) => {
       const mouse = t("Mouse and keyboard");
+      const numbers = input.filter(({ value }) => value !== null).map(inputRow);
       groups = [...new Set(tweaks.map((tweak) => tweak.group))].map((name) => {
         const members = tweaks.filter((tweak) => tweak.group === name).map(tweakRow);
-        if (name === mouse) members.unshift(...input.map(inputRow));
+        if (name === mouse) members.unshift(...numbers);
         return { rows: members, element: panel(name, rows(members)) };
       });
+      // A desktop without switches for the mouse may still have its numbers.
+      if (numbers.length && !tweaks.some((tweak) => tweak.group === mouse)) groups.push({ rows: numbers, element: panel(mouse, rows(numbers)) });
       const chips = pages.map((page) => {
-        const chip = button(page.name, () => act(call("open_windows_page", { target: page.target })), { kind: "chip" });
+        const chip = button(page.name, () => act(call("open_system_page", { target: page.target })), { kind: "chip" });
         chip.words = fold(`${page.name} ${page.keywords}`);
         return chip;
       });
-      groups.push({ rows: chips, element: panel(t("More in the settings of Windows"), h("div", { class: "chips" }, chips)) });
+      if (chips.length) groups.push({ rows: chips, element: panel(t("In the settings of the system"), h("div", { class: "chips" }, chips)) });
       search(wanted);
       return groups.map((group) => group.element);
     });
@@ -52,7 +56,7 @@ function tweakRow(tweak) {
 
 async function offerExplorer(name) {
   const text = t("{0} shows after Windows Explorer is restarted. The taskbar disappears for a moment and open folders are closed.", name);
-  if (await ask(t("Restart Windows Explorer now?"), text, t("Restart"))) await act(call("restart_explorer"), t("Windows Explorer was restarted"));
+  if (await ask(t("Restart Windows Explorer?"), text, t("Restart"))) await act(call("restart_explorer"), t("Windows Explorer was restarted"));
 }
 
 function inputRow({ name, lowest, highest, value }) {

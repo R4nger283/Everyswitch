@@ -1,6 +1,6 @@
-// For everything that has no button: PowerShell, without opening its window.
+// For everything that has no button: PowerShell or, on Linux, the shell of the user, without opening a window.
 
-import { add, button, h, heading, quiet, t } from "../kit.js";
+import { add, button, h, heading, linux, quiet, t } from "../kit.js";
 import { act, call, channel, say } from "../program.js";
 
 const MOST_LINES = 3000;
@@ -13,7 +13,7 @@ let showRunning = () => {};
 
 export function commandLine(root, { settings }) {
   let at = past.length;
-  const input = h("input", { type: "text", class: "command", placeholder: t("Type a PowerShell command and press Enter"), "aria-label": t("Command"), spellcheck: "false", autocomplete: "off" });
+  const input = h("input", { type: "text", class: "command", placeholder: linux ? t("Type a command and press Enter") : t("Type a PowerShell command and press Enter"), "aria-label": t("Command"), spellcheck: "false", autocomplete: "off" });
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") run(input.value);
     // Up and down bring back what was typed before, as in every command line.

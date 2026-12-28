@@ -1,22 +1,23 @@
-//! The app runs with normal rights. When something needs an administrator it starts itself a second time
-//! with "runas" for that one job, which is when Windows asks. The result comes back as the exit code.
+//! The app runs with normal rights. What needs an administrator is done by a helper: Everyswitch itself, started a
+//! second time with more rights for that one job. That is when the system asks.
 
-use std::ffi::c_void;
+#[cfg_attr(windows, path = "elevation/windows.rs")]
+#[cfg_attr(target_os = "linux", path = "elevation/linux.rs")]
+mod system;
+
 use std::path::{Path, PathBuf};
-use std::sync::{LazyLock, OnceLock};
+use std::sync::OnceLock;
 
-use windows::Win32::Foundation::{ERROR_CANCELLED, HANDLE};
-use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
-use windows::Win32::System::Threading::{GetCurrentProcess, GetExitCodeProcess, INFINITE, OpenProcessToken, WaitForSingleObject};
-use windows::Win32::UI::Shell::{SEE_MASK_NOASYNC, SEE_MASK_NOCLOSEPROCESS, SHELLEXECUTEINFOW, ShellExecuteExW};
-use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
-use windows::core::{HSTRING, Owned, PCWSTR, w};
+use serde::{Deserialize, Serialize};
 
+use crate::error::INVALID;
+use crate::lang::{self, Language};
 use crate::operation::Action;
-use crate::{Error, Result, base64, t, win};
+use crate::{Error, Result, base64};
+
+pub use system::*;
 
 pub const FLAG: &str = "--elevated";
-const INVALID_PARAMETER: i32 = 87;
 
 static PROGRAM: OnceLock<PathBuf> = OnceLock::new();
 
@@ -33,81 +34,36 @@ pub fn program() -> Result<PathBuf> {
     }
 }
 
-pub fn is_elevated() -> bool {
-    static ELEVATED: LazyLock<bool> = LazyLock::new(|| {
-        let mut token = HANDLE::default();
-        let mut elevation = TOKEN_ELEVATION::default();
-        let mut size = size_of::<TOKEN_ELEVATION>() as u32;
-        unsafe {
-            if OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token).is_err() {
-                return false;
-            }
-            let token = Owned::new(token);
-            let target: *mut c_void = (&raw mut elevation).cast();
-            GetTokenInformation(*token, TokenElevation, Some(target), size, &mut size).is_ok() && elevation.TokenIsElevated != 0
-        }
-    });
-    *ELEVATED
+/// What the helper is told to do.
+#[derive(Serialize, Deserialize)]
+struct Job {
+    /// For what it has to say.
+    language: Language,
+    actions: Vec<Action>,
+}
+
+fn pack(actions: &[Action]) -> Result<String> {
+    Ok(base64::encode(&serde_json::to_vec(&Job { language: lang::current(), actions: actions.to_vec() })?))
 }
 
 /// Has the elevated helper do the actions and waits for it.
 pub fn run(actions: &[Action]) -> Result<()> {
-    let payload = base64::encode(&serde_json::to_vec(actions)?);
-    if payload.len() > 30_000 {
-        return Err(Error::new(t!("Too many changes at once")));
-    }
-    let process = elevate(&format!("{FLAG} {payload}"))?;
-    let mut code = 0u32;
-    unsafe {
-        WaitForSingleObject(*process, INFINITE);
-        GetExitCodeProcess(*process, &mut code)?;
-    }
-    if code == 0 { Ok(()) } else { Err(Error::win32(code as i32)) }
-}
-
-/// Reopens the whole app as administrator on the given page. This one should close right after.
-pub fn reopen_elevated(page: &str) -> Result<()> {
-    let page: String = page.chars().filter(char::is_ascii_alphanumeric).collect();
-    elevate(&format!("--takeover {} --page {page}", std::process::id())).map(drop)
-}
-
-fn elevate(arguments: &str) -> Result<Owned<HANDLE>> {
-    let program = HSTRING::from(program()?.as_path());
-    let arguments = HSTRING::from(arguments);
-    win::on_shell_thread(|| {
-        let mut info = SHELLEXECUTEINFOW {
-            cbSize: size_of::<SHELLEXECUTEINFOW>() as u32,
-            fMask: SEE_MASK_NOCLOSEPROCESS | SEE_MASK_NOASYNC,
-            hwnd: win::main_window(),
-            lpVerb: w!("runas"),
-            lpFile: PCWSTR(program.as_ptr()),
-            lpParameters: PCWSTR(arguments.as_ptr()),
-            nShow: SW_SHOWNORMAL.0,
-            ..Default::default()
-        };
-        match unsafe { ShellExecuteExW(&mut info) } {
-            Ok(()) if !info.hProcess.is_invalid() => Ok(info.hProcess.0 as isize),
-            Ok(()) => Err(Error::new(t!("The administrator helper could not be started"))),
-            Err(e) if e.code() == ERROR_CANCELLED.to_hresult() => {
-                Err(Error::cancelled(t!("Administrator approval was not given; nothing changed")))
-            }
-            Err(e) => Err(e.into()),
-        }
-    })
-    .map(|handle| unsafe { Owned::new(HANDLE(handle as *mut c_void)) })
+    start_helper(&pack(actions)?)
 }
 
 /// Body of the elevated helper. The return value is the exit code.
 pub fn run_helper(payload: &str) -> i32 {
-    let actions: Option<Vec<Action>> = base64::decode(payload).and_then(|json| serde_json::from_slice(&json).ok());
-    let Some(actions) = actions else { return INVALID_PARAMETER };
-    if actions.is_empty() || !actions.iter().all(|a| a.needs_admin() && a.is_allowed()) {
-        return INVALID_PARAMETER;
+    report(work(payload))
+}
+
+fn work(payload: &str) -> Result<()> {
+    system::prepare();
+    let job: Option<Job> = base64::decode(payload).and_then(|json| serde_json::from_slice(&json).ok());
+    let job = job.ok_or_else(|| Error::system(INVALID))?;
+    lang::set(job.language);
+    // Whoever may have started it, it only does what Everyswitch would ask for.
+    if job.actions.is_empty() || !job.actions.iter().all(|action| action.needs_admin() && action.is_allowed()) {
+        return Err(Error::system(INVALID));
     }
-    win::init_com();
-    match actions.iter().try_for_each(Action::apply) {
-        Ok(()) => 0,
-        Err(error) if error.code == 0 => 1,
-        Err(error) => error.code,
-    }
+    job.actions.iter().try_for_each(Action::apply)
 }

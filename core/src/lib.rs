@@ -1,9 +1,9 @@
 //! Everything Everyswitch reads from and changes on the computer. The window lives in `app/`.
 //!
 //! Every change goes through [`operation::run`], which remembers how to undo it.
-//! Most functions talk to Windows directly and can take a moment, so call them off the UI thread.
-
-#![cfg(windows)]
+//! Most functions talk to the system directly and can take a moment, so call them off the UI thread.
+//!
+//! What Windows and Linux have in common is in `<name>.rs`; `<name>/windows.rs` and `<name>/linux.rs` do the work.
 
 pub mod lang;
 mod macros;
@@ -24,6 +24,8 @@ pub mod history;
 pub mod icons;
 pub mod input;
 pub mod installed;
+#[cfg(target_os = "linux")]
+pub mod linux;
 pub mod media;
 pub mod metrics;
 pub mod network;
@@ -31,17 +33,21 @@ pub mod open_windows;
 pub mod operation;
 pub mod power;
 pub mod processes;
+#[cfg(windows)]
 pub mod registry;
 pub mod scenes;
 pub mod services;
 pub mod settings;
 pub mod startup;
 pub mod storage;
+pub mod system_pages;
+#[cfg(windows)]
 pub mod tasks;
 pub mod text;
+pub mod time;
 pub mod tweaks;
+#[cfg(windows)]
 pub mod win;
-pub mod windows_pages;
 
 #[cfg(test)]
 mod testing;

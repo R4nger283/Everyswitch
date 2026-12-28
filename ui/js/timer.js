@@ -40,7 +40,7 @@ export function timerForm({ clockToo = false } = {}) {
   const what = choice(t("What to do"), actions().map(({ id, name }) => [id, name]), "shutDown");
   const minutes = h("input", { type: "number", min: 1, max: 10080, value: 45, "aria-label": t("Minutes") });
   const time = h("input", { type: "text", class: "time", value: "23:30", maxlength: 8, "aria-label": t("Time") });
-  const warning = h("p", { class: "note" }, t("When the time comes, Windows closes open programs without asking. Save your work before that."));
+  const warning = h("p", { class: "note" }, t("When the time comes, open programs are closed without asking. Save your work before that."));
   const showWarning = () => (warning.hidden = !actions().find((action) => action.id === what.value)?.ends);
   what.addEventListener("change", showWarning);
 

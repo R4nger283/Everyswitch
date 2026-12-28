@@ -26,7 +26,7 @@ export function devices(root) {
   return read;
 }
 
-function deviceRow({ id, name, group, enabled, problem, canDisable }) {
+function deviceRow({ id, name, group, enabled, problem, canDisable, needsAdmin }) {
   const control = toggle(
     name,
     enabled,
@@ -37,7 +37,7 @@ function deviceRow({ id, name, group, enabled, problem, canDisable }) {
     { disabled: !canDisable && enabled },
   );
   const detail = problem ?? (!canDisable && enabled ? t("Everyswitch does not turn this off, the computer would be hard to use without it") : undefined);
-  const element = row({ icon: h("span", { class: "picture" }, glyph(problem ? "warning" : "devices")), name, detail }, shield(canDisable), control);
+  const element = row({ icon: h("span", { class: "picture" }, glyph(problem ? "warning" : "devices")), name, detail }, shield(canDisable && needsAdmin), control);
   element.words = fold(`${name} ${group}`);
   return element;
 }
