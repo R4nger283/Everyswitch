@@ -65,6 +65,7 @@ struct File {
 }
 
 struct Phrase {
+    language: Language,
     words: Vec<String>,
     meaning: Meaning,
     endings: usize,
@@ -82,11 +83,9 @@ fn list(language: Language) -> &'static List {
             return List { phrases: Vec::new(), more: BTreeMap::new() };
         };
         let phrases = words.into_iter().flat_map(|(meaning, phrases)| {
-            let words =
-                |phrase: &str| normalize(phrase).split(' ').filter(|word| !word.is_empty()).map(str::to_owned).collect();
             phrases
                 .split(", ")
-                .map(|phrase| Phrase { words: words(phrase), meaning, endings })
+                .map(|phrase| Phrase { language, words: split(phrase), meaning, endings })
                 .filter(|phrase| !phrase.words.is_empty())
                 .collect::<Vec<_>>()
         });
@@ -150,11 +149,12 @@ pub fn read(input: &str) -> Vec<Token> {
     while !rest.is_empty() {
         let best = phrases.iter().filter_map(|phrase| phrase.fit(rest)).max();
         let count = best.map_or(1, |(count, ..)| count);
-        let mut meanings: Vec<Meaning> = phrases
-            .iter()
-            .filter(|phrase| best.is_some() && phrase.fit(rest) == best)
-            .map(|phrase| phrase.meaning)
-            .collect();
+        let fitting: Vec<_> = phrases.iter().filter(|phrase| best.is_some() && phrase.fit(rest) == best).collect();
+        // The German "an" switches something on, whatever it is in English.
+        let in_first: Vec<_> = fitting.iter().filter(|phrase| phrase.language == fitting[0].language).collect();
+        let says_something = in_first.iter().all(|phrase| !matches!(phrase.meaning, Meaning::Noise | Meaning::In));
+        let counting = fitting.iter().filter(|phrase| !says_something || phrase.language == fitting[0].language);
+        let mut meanings: Vec<Meaning> = counting.map(|phrase| phrase.meaning).collect();
         meanings.sort_unstable();
         meanings.dedup();
         tokens.push(Token { words: rest[..count].to_vec(), meanings });
@@ -167,6 +167,7 @@ pub fn read(input: &str) -> Vec<Token> {
 pub fn split(text: &str) -> Vec<String> {
     normalize(&text.replace(['%', '٪', '-', '_', '/'], " "))
         .split(' ')
+        .map(|word| word.trim_end_matches('.'))
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
         .collect()

@@ -55,6 +55,11 @@ macro_rules! languages {
 }
 
 languages! {
+    German "de" "Deutsch",
+    Spanish "es" "Español",
+    French "fr" "Français",
+    Italian "it" "Italiano",
+    Portuguese "pt-BR" "Português (Brasil)",
     Turkish "tr" "Türkçe",
 }
 
@@ -185,6 +190,7 @@ mod tests {
         assert_eq!(Language::of_tag("tr-TR"), Some(Language::Turkish));
         assert_eq!(Language::of_tag("tr_TR.UTF-8"), Some(Language::Turkish));
         assert_eq!(Language::of_tag("en-GB"), Some(Language::English));
+        assert_eq!(Language::of_tag("pt_PT.UTF-8"), Some(Language::Portuguese));
         assert_eq!(Language::of_tag("C.UTF-8"), None);
         assert_eq!(Language::of_tag(""), None);
         assert!(Language::ALL.iter().enumerate().all(|(i, language)| *language as usize == i));
