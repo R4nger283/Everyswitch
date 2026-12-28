@@ -1,0 +1,59 @@
+//! Everything Everyswitch reads from and changes on the computer. The window lives in `app/`.
+//!
+//! Every change goes through [`operation::run`], which remembers how to undo it.
+//! Most functions talk to Windows directly and can take a moment, so call them off the UI thread.
+
+#![cfg(windows)]
+
+pub mod lang;
+mod macros;
+
+pub mod apps;
+pub mod audio;
+pub mod base64;
+pub mod command_box;
+pub mod console;
+pub mod devices;
+pub mod disk;
+pub mod display;
+pub mod elevation;
+pub mod error;
+pub mod files;
+pub mod gpu;
+pub mod history;
+pub mod icons;
+pub mod input;
+pub mod installed;
+pub mod media;
+pub mod metrics;
+pub mod network;
+pub mod open_windows;
+pub mod operation;
+pub mod power;
+pub mod processes;
+pub mod registry;
+pub mod scenes;
+pub mod services;
+pub mod settings;
+pub mod startup;
+pub mod storage;
+pub mod tasks;
+pub mod text;
+pub mod tweaks;
+pub mod win;
+pub mod windows_pages;
+
+#[cfg(test)]
+mod testing;
+
+pub use error::{Error, Result};
+
+/// Runs the calls that never open a window: the elevated helper and the timer waiter.
+/// `None` when the arguments ask for neither.
+pub fn run_command_line(arguments: &[String]) -> Option<i32> {
+    match arguments {
+        [flag, payload] if flag == elevation::FLAG => Some(elevation::run_helper(payload)),
+        [flag, action, time] if flag == power::WAIT_FLAG => Some(power::wait_and_run(action, time)),
+        _ => None,
+    }
+}
