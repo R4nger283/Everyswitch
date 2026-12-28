@@ -46,6 +46,8 @@ pub fn is_gone() {
     win::set_main_window(0);
 }
 
+pub fn before_it_comes_to_the_front(_: &WebviewWindow) {}
+
 /// Windows 10 doesn't know how, and that is fine.
 pub fn paint_frame(window: &WebviewWindow, [red, green, blue]: [u8; 3]) {
     let color = u32::from_le_bytes([red, green, blue, 0]);

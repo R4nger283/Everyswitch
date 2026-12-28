@@ -174,8 +174,10 @@ pub fn show_loaded(app: &AppHandle) {
 
 /// Brings the window to the front, from next to the clock or from behind others.
 pub fn show(app: &AppHandle, to_command_box: bool) {
+    let window = app.get_webview_window(LABEL);
+    window.iter().for_each(system::before_it_comes_to_the_front);
     let mut stage = lock(&STAGE);
-    match (*stage, app.get_webview_window(LABEL)) {
+    match (*stage, window) {
         (Stage::There, Some(window)) => {
             let _ = window.unminimize();
             let _ = window.show();

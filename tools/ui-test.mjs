@@ -1,5 +1,5 @@
-// Opens the window beside the screen and checks every page in both languages, themes and sizes. Then it uses the
-// window like a person would. Nothing on the computer is changed.
+// Opens the window beside the screen and checks every page in all languages, both themes and two sizes. Then it uses
+// the window like a person would. Nothing on the computer is changed.
 //
 //   cargo build -p everyswitch
 //   node tools/ui-test.mjs target/debug/everyswitch.exe [folder for pictures] [parts, like turkish,normal]
@@ -8,6 +8,7 @@
 // Wayland paints no window that is behind another. There the parts have to run one after the other.
 
 import { join, resolve } from "node:path";
+import { everyText, languages, textsOfWindows } from "./every-text.mjs";
 import { pressEverything, standIn } from "./press-everything.mjs";
 import { openWindow, wait } from "./window.mjs";
 
@@ -36,7 +37,7 @@ function lookForFaults() {
       if (!label.trim()) found.add(`has no name: ${element.outerHTML.slice(0, 120)}`);
     }
     // Names of programs and windows may end with "…", texts of Everyswitch may not.
-    const mayBeCut = element.closest(".name, .detail, .title, .artist, .path, .output, .saved, .channels, .scene, .crumb, .device");
+    const mayBeCut = !window.ownTexts?.has(own) && element.closest(".name, .detail, .title, .artist, .path, .output, .saved, .channels, .scene, .crumb, .device");
     const isBox = style.display !== "inline" && element.clientWidth > 0;
     if (own && isBox && !mayBeCut && element.scrollWidth > element.clientWidth + 1) found.add(`text is cut off: ${place(element)}`);
     if (element.matches("select") && !mayBeCut) {
@@ -60,9 +61,9 @@ async function withWindow(name, options, use) {
   if (parts && !parts.split(",").includes(name)) return;
   const window = await openWindow({ exe: resolve(exe), ...options });
   const check = (what, fine) => void (fine || faults.push(`${name}: ${what}`));
-  const look = async (view) => {
+  const look = async (view, { picture = true } = {}) => {
     for (const fault of await window.run(lookForFaults)) faults.push(`${name}, ${view}: ${fault}`);
-    if (pictures) await window.picture(join(resolve(pictures), `${name}-${view}.png`));
+    if (pictures && picture) await window.picture(join(resolve(pictures), `${name}-${view}.png`));
   };
   try {
     await use(window, { check, look });
@@ -76,13 +77,13 @@ async function withWindow(name, options, use) {
 }
 
 /** Waits until a page has stopped growing: some lists take a second to come. */
-async function settled(window) {
+async function settled(window, pause = 350) {
   let before = -1;
-  for (let i = 0; i < 40; i++) {
+  for (let i = 0; i < 14000 / pause; i++) {
     const now = await window.run(() => (document.querySelector("#page [aria-busy]") ? -1 : document.querySelectorAll("#page *").length));
     if (now === before && now > 0) return;
     before = now;
-    await wait(350);
+    await wait(pause);
   }
 }
 
@@ -128,11 +129,11 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await window.press("k", { ctrl: true });
   await window.until("the command box", () => document.querySelector("dialog.box[open]"));
   await look("command box");
-  await window.type("system settings");
+  await window.type("optimizer");
   await window.until("suggestions", () => document.querySelectorAll("#found [role=option]").length > 0);
   await look("suggestions");
   await window.press("Enter");
-  await window.until("the page", () => document.querySelector("#page").dataset.page === "system");
+  await window.until("the page", () => document.querySelector("#page").dataset.page === "optimizer");
 
   // Undoing a change.
   await window.go("history");
@@ -311,12 +312,41 @@ const debloat = () => withWindow("debloat", { port: 9396, settings: { language: 
   await window.until("the page", () => document.querySelector("#page").dataset.page === "startup");
 });
 
+// Every language, in the smallest window and as it looks on Windows. That one has more on its pages.
+const all = Object.entries(languages());
+const HALVES = 2;
+const inLanguages = (half) => withWindow(`languages ${half + 1}`, { port: 9397 + half, settings: { language: "en", theme: half ? "light" : "dark", page: "settings" }, pretend: everyText, given: textsOfWindows() }, async (window, { look }) => {
+  await window.size(940, 600);
+  for (const [code, texts] of all.filter((_, i) => i % HALVES === half)) {
+    await window.go("settings");
+    await window.until("the choice", () => document.querySelector("#page select"));
+    await window.run((code) => {
+      const language = document.querySelector("#page select");
+      language.value = code;
+      language.dispatchEvent(new Event("change", { bubbles: true }));
+    }, code);
+    await window.until(code, (code) => document.documentElement.lang === code && document.querySelector("#page select"), 20, code);
+    await window.run((texts) => void (window.ownTexts = new Set(texts)), Object.values(texts));
+    for (const page of [...new Set([...PAGES, "debloat"])]) {
+      await window.go(page);
+      await settled(window, 100);
+      await look(`${code} ${page}`, { picture: page === "desk" || page === "optimizer" });
+      const views = await window.run(() => document.querySelectorAll("#page .tabs [role=tab]").length);
+      for (let i = 1; i < views; i++) {
+        await window.run((i) => document.querySelectorAll("#page .tabs [role=tab]")[i].click(), i);
+        await settled(window, 100);
+        await look(`${code} ${page} ${i + 1}`, { picture: page === "debloat" });
+      }
+    }
+  }
+});
+
 // The command box and the timer at the bottom belong to no page; they are used above.
 const everything = () => withWindow("everything", { port: 9395, settings: { language: "en", theme: "dark", page: "desk" }, pretend: standIn }, (window, { check }) => pressEverything(window, { pages: PAGES, elsewhere: ["run_suggestion", "cancel_schedule"], check }));
 
 const started = Date.now();
-// Three at a time, so that a small computer can keep up.
-await Promise.all([use().then(normal), smallest().then(madeUp).then(debloat), everything()]);
+// Few at a time, so that a small computer can keep up.
+await Promise.all([use().then(normal), smallest().then(madeUp).then(debloat), everything(), inLanguages(0), inLanguages(1)]);
 const seconds = Math.round((Date.now() - started) / 1000);
 console.log(faults.length ? `${faults.join("\n")}\n\n${faults.length} faults, ${seconds} s` : `Everything is fine, ${seconds} s`);
 process.exit(faults.length ? 1 : 0);

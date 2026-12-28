@@ -2,6 +2,7 @@
 
 use std::path::Path;
 
+use everyswitch_core::linux;
 use tauri::{Url, WebviewWindow};
 
 use super::Builder;
@@ -34,6 +35,13 @@ pub fn prepare_for_tests(window: Builder<'_>) -> Builder<'_> {
 pub fn is_built(_: &WebviewWindow) {}
 
 pub fn is_gone() {}
+
+/// Wayland leaves a window that wants to the front where it is, but one that has just appeared is always there.
+pub fn before_it_comes_to_the_front(window: &WebviewWindow) {
+    if linux::is_wayland() && window.is_visible().unwrap_or(false) && !window.is_focused().unwrap_or(true) {
+        let _ = window.hide();
+    }
+}
 
 /// The desktop paints its frames itself.
 pub fn paint_frame(_: &WebviewWindow, _: [u8; 3]) {}

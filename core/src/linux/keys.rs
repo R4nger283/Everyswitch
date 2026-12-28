@@ -1,9 +1,11 @@
 //! Ctrl + Alt + K from anywhere.
 //!
-//! GNOME and Cinnamon keep a list of the user's own shortcuts, each with a command to start. That also works on
-//! Wayland, where no program hears the keys of others. Everywhere else on X11 we ask for the keys ourselves.
+//! GNOME and Cinnamon keep a list of the user's own shortcuts, each with a command to start. KDE keeps those of all
+//! programs and tells them when they are pressed. Both also work on Wayland, where no program hears the keys of
+//! others. Everywhere else on X11 we ask for the keys ourselves.
 
 use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use x11rb::connection::Connection;
 use x11rb::protocol::Event;
@@ -53,13 +55,14 @@ fn place() -> Option<&'static Place> {
 }
 
 pub fn are_offered() -> bool {
-    place().is_some() || !is_wayland()
+    place().is_some() || desktop() == Desktop::Plasma || !is_wayland()
 }
 
 /// The desktop starts Everyswitch with this flag. Where we listen ourselves, `pressed` is called instead.
 pub fn set(on: bool, flag: &str, pressed: impl Fn() + Send + 'static) -> Result<()> {
     match place() {
         Some(place) => place.set(on, flag),
+        None if desktop() == Desktop::Plasma => set_in_kde(on, pressed),
         None if is_wayland() => Err(Error::new(t!("Your system doesn't offer this"))),
         None => set_ourselves(on, pressed),
     }
@@ -103,6 +106,41 @@ fn with(list: &str, member: &str, on: bool) -> String {
     } else {
         format!("[{}]", members.iter().map(|member| format!("'{member}'")).collect::<Vec<_>>().join(", "))
     }
+}
+
+// ---- KDE -----------------------------------------------------------------------------------
+
+fn set_in_kde(on: bool, pressed: impl Fn() + Send + 'static) -> Result<()> {
+    const SERVICE: &str = "org.kde.kglobalaccel";
+    const PROGRAM: &str = "everyswitch";
+    const ACTION: &str = "open";
+    // Ctrl, Alt and K, the way Qt counts them.
+    const KEYS: i32 = 0x0400_0000 | 0x0800_0000 | 0x4B;
+    // Whoever chose other keys in the settings of KDE keeps them.
+    const IN_USE: u32 = 2;
+    static LISTENS: AtomicBool = AtomicBool::new(false);
+
+    let bus = super::session_bus()?;
+    let keeper = super::object(bus, SERVICE, "/kglobalaccel", "org.kde.KGlobalAccel")?;
+    let forget = || super::ask::<_, bool>(&keeper, "unregister", &(PROGRAM, ACTION));
+    if !on {
+        forget()?;
+        return Ok(());
+    }
+    let words = t!("Open the command box");
+    let id = [PROGRAM, ACTION, "Everyswitch", words.as_str()];
+    super::ask::<_, ()>(&keeper, "doRegister", &(id.as_slice(),))?;
+    let keys: Vec<i32> = super::ask(&keeper, "setShortcut", &(id.as_slice(), [KEYS].as_slice(), IN_USE))?;
+    if keys.iter().all(|key| *key == 0) {
+        forget()?;
+        return Err(Error::new(t!("Ctrl + Alt + K already belongs to another program")));
+    }
+    if !LISTENS.swap(true, Ordering::Relaxed) {
+        let ours = super::object(bus, SERVICE, "/component/everyswitch", "org.kde.kglobalaccel.Component")?;
+        let presses = ours.receive_signal("globalShortcutPressed")?;
+        std::thread::spawn(move || presses.for_each(|_| pressed()));
+    }
+    Ok(())
 }
 
 // ---- without the help of a desktop ---------------------------------------------------------

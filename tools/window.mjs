@@ -20,20 +20,20 @@ export async function until(what, work, seconds = 20) {
 }
 
 /** Runs in the page before its own scripts. `make` gets the real core and gives back the commands it answers instead. */
-const instead = (make) => `{
+const instead = (make, given) => `{
   const { core, event } = window.__TAURI__;
-  const answers = (${make})(core);
+  const answers = (${make})(core, ${JSON.stringify(given)});
   const invoke = async (command, values) => (answers[command] ? answers[command](values) : core.invoke(command, values));
   window.__TAURI__ = { event, core: { ...core, invoke } };
 }`;
 
 /**
  * `settings` are those of core/src/settings.rs. The program gets a folder of its own for them and for `files`.
- * `pretend` makes up answers, so that nothing happens to the computer.
+ * `pretend` makes up answers, so that nothing happens to the computer. It may need something that is `given` to it.
  */
-export async function openWindow({ exe, port, settings = {}, files = {}, args = [], pretend }) {
+export async function openWindow({ exe, port, settings = {}, files = {}, args = [], pretend, given = null }) {
   const data = mkdtempSync(join(tmpdir(), "everyswitch-ui-"));
-  const all = { "settings.json": JSON.stringify(settings), "pretend.js": pretend ? instead(pretend) : "", ...files };
+  const all = { "settings.json": JSON.stringify(settings), "pretend.js": pretend ? instead(pretend, given) : "", ...files };
   for (const [name, text] of Object.entries(all)) writeFileSync(join(data, name), text);
   const env = { ...process.env, EVERYSWITCH_TEST_PORT: String(port), EVERYSWITCH_DATA: data, EVERYSWITCH_TEST_SCRIPT: join(data, "pretend.js") };
   const browser = await (process.platform === "win32" ? edge : webkit)({ exe, port, args, env });

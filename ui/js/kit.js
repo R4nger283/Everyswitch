@@ -16,6 +16,8 @@ export function settle(app) {
 // ---- texts and numbers -----------------------------------------------------------------------
 
 let language = "en";
+/** The same with the digits of the core, which are the same everywhere. */
+let digits = "en";
 let texts = {};
 let whole;
 let oneDigit;
@@ -23,12 +25,16 @@ let share;
 
 export function speak(newLanguage, newTexts) {
   language = newLanguage;
+  digits = `${language}-u-nu-latn`;
   texts = newTexts;
   document.documentElement.lang = language;
-  whole = new Intl.NumberFormat(language, { maximumFractionDigits: 0 });
-  oneDigit = new Intl.NumberFormat(language, { maximumFractionDigits: 1 });
-  share = new Intl.NumberFormat(language, { style: "percent" });
+  document.documentElement.dir = rightToLeft() ? "rtl" : "ltr";
+  whole = new Intl.NumberFormat(digits, { maximumFractionDigits: 0 });
+  oneDigit = new Intl.NumberFormat(digits, { maximumFractionDigits: 1 });
+  share = new Intl.NumberFormat(digits, { style: "percent" });
 }
+
+const rightToLeft = () => language === "ar";
 
 /** The text in the language of the user; {0} stands for the first value. */
 export const t = (text, ...values) => (texts[text] ?? text).replace(/\{(\d)\}/g, (place, i) => values[i] ?? place);
@@ -56,9 +62,9 @@ export function duration(seconds) {
   return t("{0} s", Math.floor(seconds));
 }
 
-export const clock = (time) => new Date(time).toLocaleTimeString(language, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+export const clock = (time) => new Date(time).toLocaleTimeString(digits, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
-export const day = (time) => new Date(time).toLocaleDateString(language, { day: "numeric", month: "long" });
+export const day = (time) => new Date(time).toLocaleDateString(digits, { day: "numeric", month: "long" });
 
 /** "Çalışan Işık" becomes "calisan isik", so a search works without typing Turkish letters. */
 export const fold = (text) => text.replace(/[İIı]/g, "i").toLowerCase().normalize("NFD").replace(/\p{M}/gu, "");
@@ -242,7 +248,7 @@ export function tabs(views, place, open) {
   }
   const list = h("div", { class: "tabs", role: "tablist" }, ...buttons);
   list.addEventListener("keydown", (event) => {
-    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
+    const step = { ArrowRight: 1, ArrowLeft: -1 }[event.key] * (rightToLeft() ? -1 : 1);
     if (!step) return;
     const next = (buttons.indexOf(document.activeElement) + step + buttons.length) % buttons.length;
     buttons[next].focus();
