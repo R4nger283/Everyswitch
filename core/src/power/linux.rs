@@ -158,7 +158,18 @@ pub fn keep_awake(on: bool) -> Result<()> {
     Ok(())
 }
 
+/// A computer without a battery is always plugged in.
+pub fn is_plugged_in() -> bool {
+    let supplies = std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten();
+    let mains: Vec<String> =
+        supplies.filter_map(|supply| std::fs::read_to_string(supply.path().join("online")).ok()).collect();
+    mains.is_empty() || mains.iter().any(|online| online.trim() != "0")
+}
+
 // ---- power plans ---------------------------------------------------------------------------
+
+pub const SAVER: &str = "power-saver";
+pub const BALANCED: &str = "balanced";
 
 /// power-profiles-daemon has changed its name once.
 fn profiles() -> Result<Proxy<'static>> {
@@ -186,8 +197,8 @@ pub fn plans() -> Result<Vec<Plan>> {
 
 pub fn plan_name(id: &str) -> String {
     match id {
-        "power-saver" => t!("Power saver"),
-        "balanced" => t!("Balanced"),
+        SAVER => t!("Power saver"),
+        BALANCED => t!("Balanced"),
         "performance" => t!("High performance"),
         _ => t!("Unnamed plan"),
     }

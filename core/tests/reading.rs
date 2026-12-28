@@ -228,7 +228,9 @@ fn switches_of_the_system() {
 #[test]
 fn drives_and_cleanup() {
     let drives = disk::drives();
-    println!("{:?}", drives.iter().map(|d| (&d.id, &d.name, text::size(d.free))).collect::<Vec<_>>());
+    for drive in &drives {
+        println!("  {} {}, {} free, {:?}", drive.id, drive.name, text::size(drive.free), disk::is_hard_disk(&drive.root));
+    }
     let main = if cfg!(windows) { r"C:\" } else { "/" };
     assert!(drives.iter().any(|d| d.root == std::path::Path::new(main) && d.free < d.total));
     // Some folders hold hundreds of thousands of files. Then this also shows that it can be canceled.
@@ -398,4 +400,35 @@ fn nothing_was_written() {
     assert!(settings::current().commands.is_empty());
     assert!(scenes::list().is_empty() && history::lines().is_empty());
     assert_eq!(std::fs::read_dir(folder).unwrap().count(), 0);
+}
+
+#[test]
+fn what_slows_the_computer_down() {
+    let start = Instant::now();
+    let found = optimizer::check();
+    for finding in &found {
+        let sign = if finding.good { "fine  " } else { "better" };
+        println!("  {sign} {}: {} {:?}", finding.name, finding.detail, finding.remedy);
+        let is_hardware = ["Monitor cable", "System drive"].contains(&finding.name.as_str());
+        assert!(finding.good || finding.remedy.is_some() || is_hardware);
+        assert!(!finding.good || finding.remedy.is_none());
+    }
+    println!("{:.1} s", start.elapsed().as_secs_f64());
+    for name in ["Startup", "Temporary files", "Last restart", "Memory", "Processor"] {
+        assert!(found.iter().any(|finding| finding.name == name), "{name}");
+    }
+    assert!(found.iter().any(|finding| finding.name.starts_with("Room on ")));
+}
+
+#[cfg(windows)]
+#[test]
+fn apps_that_came_with_windows() {
+    let apps = debloat::apps();
+    for app in &apps {
+        println!("  {} {}: {} {:?}", if app.recommended { "x" } else { " " }, app.name, app.description, app.uninstaller);
+        assert!(debloat::is_installed(&app.id).unwrap() && !app.name.is_empty());
+        assert!(app.icon.as_ref().is_none_or(|icon| std::path::Path::new(icon).is_file()));
+    }
+    // The Store itself is there and not offered.
+    assert!(apps.iter().all(|app| !app.id.contains("WindowsStore")));
 }

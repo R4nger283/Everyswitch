@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::input::{self, Switch};
 use crate::registry::{Key, Root, Value};
 use crate::tweaks::{self, Announcement};
-use crate::{Result, network};
+use crate::{Result, debloat, network};
 
 /// Changes to services and the network go through the elevated helper.
 pub const SERVICES_ASK: bool = false;
@@ -24,16 +24,30 @@ pub struct RegistryChange {
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "camelCase", rename_all_fields = "camelCase")]
 pub enum Own {
-    Registry { values: Vec<RegistryChange>, announce: Announcement },
-    Switch { name: Switch, enabled: bool },
-    InternetBlock { program: String, blocked: bool },
+    Registry {
+        values: Vec<RegistryChange>,
+        announce: Announcement,
+    },
+    Switch {
+        name: Switch,
+        enabled: bool,
+    },
+    InternetBlock {
+        program: String,
+        blocked: bool,
+    },
+    /// One of the apps that come with Windows, by its package family.
+    StoreApp {
+        family: String,
+        installed: bool,
+    },
 }
 
 impl Own {
     pub fn needs_admin(&self) -> bool {
         match self {
             Self::Registry { values, .. } => values.iter().any(|v| v.root == Root::Machine),
-            Self::Switch { .. } => false,
+            Self::Switch { .. } | Self::StoreApp { .. } => false,
             Self::InternetBlock { .. } => true,
         }
     }
@@ -41,7 +55,7 @@ impl Own {
     pub fn is_allowed(&self) -> bool {
         match self {
             Self::Registry { values, .. } => values.iter().all(tweaks::is_allowed_machine_value),
-            Self::Switch { .. } => false,
+            Self::Switch { .. } | Self::StoreApp { .. } => false,
             Self::InternetBlock { program, .. } => {
                 Path::new(program).is_absolute() && program.to_lowercase().ends_with(".exe") && !program.contains('"')
             }
@@ -59,6 +73,7 @@ impl Own {
             }
             Self::Switch { name, enabled } => input::set_switch(*name, *enabled),
             Self::InternetBlock { program, blocked } => network::set_blocked(program, *blocked),
+            Self::StoreApp { family, installed } => debloat::set_installed(family, *installed),
         }
     }
 
@@ -72,6 +87,7 @@ impl Own {
             }
             Self::Switch { name, enabled } => *enabled = input::switch(*name)?,
             Self::InternetBlock { program, blocked } => *blocked = network::is_blocked(program),
+            Self::StoreApp { family, installed } => *installed = debloat::is_installed(family)?,
         }
         Ok(Some(before))
     }
@@ -124,6 +140,7 @@ mod tests {
             Action::RestartToFirmware,
             Action::Dns { adapter: ADAPTER.into(), servers: vec!["1.1.1.1".into()] },
             Action::Own(Own::InternetBlock { program: r"C:\a b\ğ.exe".into(), blocked: true }),
+            Action::Own(Own::StoreApp { family: "Microsoft.BingNews_8wekyb3d8bbwe".into(), installed: false }),
             Action::Device { device: r"USB\X".into(), enabled: true },
             Action::Terminate { pid: 5, started: 1_767_000_000_123 },
             Action::SystemCleanup { kind: "windowsTemp".into() },
@@ -150,6 +167,8 @@ mod tests {
         assert_eq!(send(&[Action::SystemCleanup { kind: r"C:\Windows".into() }]), REFUSED);
         assert_eq!(send(&[Action::SystemCleanup { kind: "temp".into() }]), REFUSED, "belongs to the user");
         assert_eq!(send(&[Action::Own(Own::InternetBlock { program: "x.exe".into(), blocked: true })]), REFUSED);
+        let news = "Microsoft.BingNews_8wekyb3d8bbwe".to_owned();
+        assert_eq!(send(&[Action::Own(Own::StoreApp { family: news, installed: false })]), REFUSED, "belongs to the user");
         let task = r"\Microsoft\Windows\Defrag\ScheduledDefrag".to_owned();
         assert_eq!(
             send(&[Action::Startup { source: Source::ScheduledTask, id: task, enabled: false, admin: true }]),

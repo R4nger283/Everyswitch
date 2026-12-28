@@ -38,6 +38,8 @@
     "Desk": "mixer volume scene home",
     "Display": "screen monitor resolution hertz contrast brightness",
     "Power": "sleep timer plan shut down",
+    "Optimizer": "speed up faster slow performance fps boost optimize",
+    "Debloat": "bloatware ads telemetry tracking privacy preinstalled apps clean",
     "Running programs": "task manager process window",
     "Installed programs": "uninstall remove update app",
     "Startup": "autostart boot sign in",

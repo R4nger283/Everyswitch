@@ -10,7 +10,9 @@ use std::time::Instant;
 use serde::Serialize;
 
 use crate::gpu;
-use system::{memory, network_bytes, processor_times};
+use system::{network_bytes, processor_times};
+
+pub use system::memory;
 
 #[derive(Clone, Debug, Serialize)]
 #[serde(rename_all = "camelCase")]

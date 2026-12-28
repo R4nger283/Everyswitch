@@ -35,7 +35,11 @@ function monitorPanel(monitor, read) {
   const rates = (of) => (sizes.get(of) ?? []).map((mode) => mode.hz).sort((a, b) => b - a);
   const rate = choice(t("Refresh rate"), rates(key(current)).map((hz) => [hz, `${hz} Hz`]), current.hz);
   const resolution = choice(t("Resolution"), bySize.map(([mode]) => [key(mode), `${mode.width} × ${mode.height}`]), key(current));
-  const use = button(t("Use this"), () => tryOut(monitor, resolution.value, Number(rate.value), read), { kind: "main" });
+  const wanted = () => {
+    const [width, height] = resolution.value.split("x").map(Number);
+    return { width, height, hz: Number(rate.value) };
+  };
+  const use = button(t("Use this"), () => tryOut(monitor, wanted(), read), { kind: "main" });
   const changed = () => (use.disabled = resolution.value === key(current) && Number(rate.value) === current.hz);
   resolution.addEventListener("change", () => {
     const possible = rates(resolution.value);
@@ -49,9 +53,9 @@ function monitorPanel(monitor, read) {
   return panel(title, lights, h("div", { class: "setting" }, h("span", {}, t("Resolution")), h("div", { class: "line" }, resolution, rate, use)));
 }
 
-async function tryOut(monitor, resolution, hz, read) {
-  const [width, height] = resolution.split("x").map(Number);
-  const mode = { width, height, hz };
+/** Shows another mode, and takes it back unless somebody says that the picture is right. */
+export async function tryOut(monitor, mode, read) {
+  const { width, height, hz } = mode;
   if (monitor.asksItself) {
     // The desktop shows its own question. Whatever the answer is, it takes a moment.
     if (await act(call("keep_mode", { device: monitor.device, mode }))) setTimeout(read, 1500);

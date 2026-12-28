@@ -11,9 +11,12 @@ use windows::Win32::System::Com::{
     COINIT_APARTMENTTHREADED, COINIT_DISABLE_OLE1DDE, CoIncrementMTAUsage, CoInitializeEx, CoTaskMemFree, CoUninitialize,
 };
 use windows::Win32::System::Environment::ExpandEnvironmentStringsW;
-use windows::Win32::UI::Shell::{FOLDERID_System, FOLDERID_Windows, KF_FLAG_DEFAULT, SHGetKnownFolderPath};
+use windows::Win32::UI::Shell::{
+    FOLDERID_ProgramFilesX86, FOLDERID_System, FOLDERID_Windows, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
+};
 use windows::core::{GUID, HSTRING, PWSTR};
 
+use crate::registry::{Key, Root};
 use crate::{Error, Result};
 
 /// The text in a fixed buffer, up to the closing zero.
@@ -73,6 +76,17 @@ pub fn windows_folder() -> PathBuf {
 
 pub fn system_folder() -> PathBuf {
     folder(&FOLDERID_System)
+}
+
+/// Windows 11 and not 10, which calls itself 10 as well.
+pub fn is_11() -> bool {
+    const FIRST: u32 = 22_000;
+    let version = Key::open(Root::Machine, r"SOFTWARE\Microsoft\Windows NT\CurrentVersion");
+    version.and_then(|key| key.text("CurrentBuildNumber")?.parse::<u32>().ok()).is_some_and(|build| build >= FIRST)
+}
+
+pub fn has_edge() -> bool {
+    folder(&FOLDERID_ProgramFilesX86).join(r"Microsoft\Edge\Application\msedge.exe").is_file()
 }
 
 /// Fills in `%NAMES%`.

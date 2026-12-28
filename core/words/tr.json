@@ -35,6 +35,8 @@
     "Desk": "mikser ses sahne ana",
     "Display": "çözünürlük hertz kontrast parlaklık",
     "Power": "uyku zamanlayıcı plan",
+    "Optimizer": "optimizer hızlandır performans yavaş fps optimize",
+    "Debloat": "gereksiz uygulamalar reklam takip telemetri gizlilik temizle",
     "Running programs": "görev yöneticisi işlem süreç pencere",
     "Installed programs": "kaldır güncelle uygulama",
     "Startup": "açılış başlangıç otomatik",

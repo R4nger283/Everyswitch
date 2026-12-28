@@ -37,6 +37,8 @@
     "Desk": "mezclador volumen escena principal",
     "Display": "resolución hercios contraste brillo monitor",
     "Power": "temporizador batería suspender apagar",
+    "Optimizer": "optimizer acelerar rápido lento rendimiento fps",
+    "Debloat": "debloat limpieza publicidad anuncios telemetría privacidad aplicaciones preinstaladas",
     "Running programs": "administrador de tareas proceso ventana aplicaciones",
     "Installed programs": "desinstalar quitar actualizar aplicación",
     "Startup": "arranque automático sesión",

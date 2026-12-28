@@ -82,12 +82,30 @@ pub fn drives() -> Vec<Drive> {
     mounts.into_iter().filter_map(drive).collect()
 }
 
-/// `/dev/sdb1` is a part of `sdb`, and that one knows it.
+/// Where the kernel describes the drive of a file system. Between the two there can be a partition, as in `/dev/sdb1`,
+/// and an encryption.
+fn drive_of(source: &str) -> Option<PathBuf> {
+    let device = Path::new(source).canonicalize().ok()?;
+    let mut place = Path::new("/sys/class/block").join(device.file_name()?).canonicalize().ok()?;
+    while let Some(Ok(below)) = fs::read_dir(place.join("slaves")).ok().and_then(|mut all| all.next()) {
+        place = below.path().canonicalize().ok()?;
+    }
+    if place.join("partition").exists() {
+        place.pop();
+    }
+    Some(place)
+}
+
 fn is_removable(source: &str) -> bool {
-    let Ok(device) = Path::new(source).canonicalize() else { return false };
-    let name = device.file_name().map(|name| name.to_string_lossy().into_owned()).unwrap_or_default();
-    let disk = Path::new("/sys/class/block").join(name).canonicalize().unwrap_or_default();
-    [disk.join("removable"), disk.join("../removable")].iter().find_map(linux::number).is_some_and(|value| value == 1)
+    drive_of(source).and_then(|drive| linux::number(drive.join("removable"))) == Some(1)
+}
+
+/// Whether a head has to travel to the data. Virtual machines say so of every drive, so they are not asked.
+pub fn is_hard_disk(root: &Path) -> Option<bool> {
+    let drive = drive_of(&mounts().into_iter().rfind(|mount| mount.place == root)?.source)?;
+    let model = fs::read_to_string(drive.join("device/model")).ok()?;
+    let is_virtual = ["HARDDISK", "Virtual"].iter().any(|word| model.contains(word));
+    if is_virtual { None } else { Some(linux::number(drive.join("queue/rotational"))? == 1) }
 }
 
 pub fn kinds() -> Vec<CleanupKind> {

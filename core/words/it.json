@@ -38,6 +38,8 @@
     "Desk": "mixer volume scena principale",
     "Display": "risoluzione hertz contrasto luminosità monitor",
     "Power": "timer batteria sospendi spegni",
+    "Optimizer": "optimizer velocizzare veloce lento prestazioni fps",
+    "Debloat": "debloat bloatware pulizia pubblicità telemetria privacy app preinstallate",
     "Running programs": "gestione attività processo finestra applicazioni",
     "Installed programs": "disinstalla rimuovi aggiorna app",
     "Startup": "avvio automatico accesso",

@@ -38,6 +38,8 @@
     "Desk": "console mixage volume scène accueil",
     "Display": "résolution hertz contraste luminosité moniteur",
     "Power": "minuterie batterie veille énergie",
+    "Optimizer": "optimizer accélérer rapide lent performances fps",
+    "Debloat": "debloat bloatware nettoyage publicité télémétrie confidentialité applications préinstallées",
     "Running programs": "gestionnaire des tâches processus fenêtre applications",
     "Installed programs": "désinstaller supprimer mettre à jour application",
     "Startup": "automatique session",

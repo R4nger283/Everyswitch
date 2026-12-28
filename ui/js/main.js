@@ -1,6 +1,7 @@
 // Starts the page: the rail on the left, the strip at the bottom and the command box.
 
 import { button, glyph, h, linux, picture, quiet, settle, speak, t } from "./kit.js";
+import { debloat } from "./pages/debloat.js";
 import { desk } from "./pages/desk.js";
 import { devices } from "./pages/devices.js";
 import { disk } from "./pages/disk.js";
@@ -9,6 +10,7 @@ import { commandLine } from "./pages/console.js";
 import { history } from "./pages/history.js";
 import { installed } from "./pages/installed.js";
 import { network } from "./pages/network.js";
+import { optimizer } from "./pages/optimizer.js";
 import { power } from "./pages/power.js";
 import { programs } from "./pages/programs.js";
 import { services } from "./pages/services.js";
@@ -32,6 +34,10 @@ const GROUPS = [
     { id: "display", name: t("Display"), sign: "monitor", open: display },
     { id: "power", name: t("Power"), sign: "power", open: power },
   ],
+  [
+    { id: "optimizer", name: t("Optimizer"), sign: "gauge", open: optimizer },
+    !linux && { id: "debloat", name: t("Debloat"), sign: "broom", open: debloat },
+  ].filter(Boolean),
   [
     { id: "programs", name: t("Running programs"), sign: "pulse", open: programs },
     { id: "installed", name: t("Installed programs"), sign: "apps", open: installed },
@@ -68,7 +74,7 @@ function open(id) {
   root.replaceChildren();
   root.scrollTop = 0;
   root.dataset.page = current.id;
-  reload = current.open(root, app) ?? (() => {});
+  reload = current.open(root, app, go) ?? (() => {});
   whenUndone(reload);
 }
 

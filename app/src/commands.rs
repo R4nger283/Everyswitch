@@ -17,8 +17,6 @@ use everyswitch_core::error::{DENIED, INVALID, NOT_FOUND};
 use everyswitch_core::history::{self, Line};
 use everyswitch_core::input::{self, Number};
 use everyswitch_core::lang::{self, Language};
-#[cfg(windows)]
-use everyswitch_core::operation::Own;
 use everyswitch_core::operation::{self, Action};
 use everyswitch_core::power::{self, PowerAction, Schedule};
 use everyswitch_core::processes::{self, Priority, Program};
@@ -26,9 +24,11 @@ use everyswitch_core::services::{self, StartType, Step};
 use everyswitch_core::settings::{self, Settings, Theme};
 use everyswitch_core::startup::{self, Source};
 use everyswitch_core::{
-    Error, Result, apps, console, devices, disk, elevation, files, installed, media, metrics, network, open_windows, scenes,
-    system_pages, t, text, tweaks,
+    Error, Result, apps, console, devices, disk, elevation, files, installed, media, metrics, network, open_windows,
+    optimizer, scenes, system_pages, t, text, tweaks,
 };
+#[cfg(windows)]
+use everyswitch_core::{debloat, operation::Own};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, Invoke};
 use tauri::{AppHandle, Wry};
@@ -123,6 +123,13 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         set_device,
         read_tweaks,
         set_tweak,
+        check_computer,
+        #[cfg(windows)]
+        read_bloat,
+        #[cfg(windows)]
+        remove_bloat,
+        #[cfg(windows)]
+        turn_off_bloat,
         read_input,
         set_input,
         read_system_pages,
@@ -1019,6 +1026,36 @@ async fn read_tweaks() -> Result<Vec<tweaks::Row>> {
 async fn set_tweak(id: String, value: u32) -> Result<Line> {
     let tweak = tweaks::find(&id).ok_or_else(|| Error::system(INVALID))?;
     change(tweak.title(value), vec![tweak.action(value)]).await
+}
+
+/// What keeps the computer from being as fast as it could be.
+#[tauri::command]
+async fn check_computer() -> Result<Vec<optimizer::Finding>> {
+    background(|| Ok(optimizer::check())).await
+}
+
+/// The apps that came with Windows.
+#[cfg(windows)]
+#[tauri::command]
+async fn read_bloat() -> Result<Vec<debloat::App>> {
+    background(|| Ok(debloat::apps())).await
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn remove_bloat(id: String, name: String) -> Result<Line> {
+    let title = t!("Removed: {0}", name);
+    change(title, vec![Action::Own(Own::StoreApp { family: id, installed: false })]).await
+}
+
+/// Every switch for ads and tracking at once, so that Windows asks only once.
+#[cfg(windows)]
+#[tauri::command]
+async fn turn_off_bloat() -> Result<Line> {
+    let on = tweaks::rows().into_iter().filter(|row| row.bloat && row.value == Some(1));
+    let actions = on.filter_map(|row| Some(tweaks::find(row.id)?.action(0))).collect();
+    let title = on_or_off(&t!("Ads and tracking"), false);
+    change(title, actions).await
 }
 
 /// A slider for the mouse or the keyboard.

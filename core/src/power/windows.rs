@@ -9,9 +9,10 @@ use windows::Win32::Security::{
     TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
 };
 use windows::Win32::System::Power::{
-    ACCESS_SCHEME, IsPwrHibernateAllowed, PowerClearRequest, PowerCreateRequest, PowerEnumerate, PowerGetActiveScheme,
-    PowerReadACValueIndex, PowerReadFriendlyName, PowerRequestDisplayRequired, PowerRequestSystemRequired,
-    PowerSetActiveScheme, PowerSetRequest, PowerWriteACValueIndex, SetSuspendState,
+    ACCESS_SCHEME, GetSystemPowerStatus, IsPwrHibernateAllowed, PowerClearRequest, PowerCreateRequest, PowerEnumerate,
+    PowerGetActiveScheme, PowerReadACValueIndex, PowerReadFriendlyName, PowerRequestDisplayRequired,
+    PowerRequestSystemRequired, PowerSetActiveScheme, PowerSetRequest, PowerWriteACValueIndex, SYSTEM_POWER_STATUS,
+    SetSuspendState,
 };
 use windows::Win32::System::Shutdown::LockWorkStation;
 use windows::Win32::System::SystemInformation::GetTickCount64;
@@ -143,7 +144,26 @@ pub fn keep_awake(on: bool) -> Result<()> {
     Ok(())
 }
 
+fn status() -> SYSTEM_POWER_STATUS {
+    let mut status = SYSTEM_POWER_STATUS::default();
+    let _ = unsafe { GetSystemPowerStatus(&mut status) };
+    status
+}
+
+pub fn has_battery() -> bool {
+    const NONE: u8 = 128;
+    const UNKNOWN: u8 = 255;
+    !matches!(status().BatteryFlag, NONE | UNKNOWN)
+}
+
+pub fn is_plugged_in() -> bool {
+    status().ACLineStatus != 0
+}
+
 // ---- power plans ---------------------------------------------------------------------------
+
+pub const SAVER: &str = "a1841308-3541-4fab-bc81-f71556f20b4a";
+pub const BALANCED: &str = "381b4222-f694-41f0-9685-ff5bb260df2e";
 
 pub fn plans() -> Result<Vec<Plan>> {
     let active = active_plan()?;
@@ -164,9 +184,9 @@ pub fn plans() -> Result<Vec<Plan>> {
 
 pub fn plan_name(id: &str) -> String {
     match id {
-        "381b4222-f694-41f0-9685-ff5bb260df2e" => return t!("Balanced"),
+        BALANCED => return t!("Balanced"),
         "8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c" => return t!("High performance"),
-        "a1841308-3541-4fab-bc81-f71556f20b4a" => return t!("Power saver"),
+        SAVER => return t!("Power saver"),
         "e9a42b02-d5df-448d-aa00-03f14749eb61" => return t!("Ultimate performance"),
         _ => {}
     }

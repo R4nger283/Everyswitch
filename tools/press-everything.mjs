@@ -6,8 +6,8 @@ import { join } from "node:path";
 
 /** Runs before the scripts of the page. A command that is not known as harmless here is never passed on. */
 export function standIn(core) {
-  const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks read_input read_system_pages goes_with refresh_suggestions suggest";
-  const LINES = "set_autostart undo choose_audio_device keep_mode choose_plan set_timeout restart_to_firmware end_program end_process block_internet set_startup change_service set_service_start set_dns set_device set_tweak set_input";
+  const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks check_computer read_bloat read_input read_system_pages goes_with refresh_suggestions suggest";
+  const LINES = "set_autostart undo choose_audio_device keep_mode choose_plan set_timeout restart_to_firmware end_program end_process block_internet set_startup change_service set_service_start set_dns set_device set_tweak set_input remove_bloat turn_off_bloat";
   const [reading, lines] = [READING, LINES].map((names) => names.split(" "));
   window.harmless = reading;
   const asked = (window.asked = new Set());
@@ -52,6 +52,15 @@ export function standIn(core) {
       const adapter = { id: "x", name: "A network", model: "A card", enabled: true, connected: true, wireless: false, ip: "10.0.0.2", gateway: "10.0.0.1", dns: ["10.0.0.1"], manualDns: false, mac: "", speed: 1e9, device: "x" };
       return network.adapters.length ? network : { ...network, adapters: [adapter] };
     },
+    // One of each kind. The page to look at is this one, so that the test stays here.
+    check_computer: () => [
+      { name: "A slow screen", detail: "60 Hz", good: false, remedy: { type: "mode", device: "X", mode: mode(144), asksItself: false } },
+      { name: "A slow plan", detail: "One", good: false, remedy: { type: "plan", id: "Two", name: "Two" } },
+      { name: "A switch", detail: "It is off", good: false, remedy: { type: "tweak", id: "x", value: 1 } },
+      { name: "A page", detail: "There is more", good: false, remedy: { type: "page", page: "optimizer" } },
+      { name: "A good thing", detail: "It is fast", good: true, remedy: null },
+    ],
+    read_bloat: () => ["One", "Two", "Three"].map((name, i) => ({ id: name, name, description: "Nobody asked for it", icon: null, recommended: i === 0, uninstaller: i === 2 ? "x" : null })),
     read_system_pages: orElse("read_system_pages", [{ target: "x", name: "A page", keywords: "", display: true }]),
     can_update: () => true,
     find_updates: () => later(["One", "Two", "Three"].map((name) => ({ id: name, name, current: "1.0", available: "2.0" }))),
@@ -170,7 +179,7 @@ export async function pressEverything(window, { pages, elsewhere, check }) {
   const source = readFileSync(join(import.meta.dirname, "..", "app", "src", "commands.rs"), "utf8");
   const list = /generate_handler!\[([^]+?)\n\s*\]/.exec(source)[1];
   // What only Windows has is marked.
-  const all = list.replace(/#\[cfg\(windows\)\] (\w+)/g, process.platform === "win32" ? "$1" : "").match(/\w+/g);
+  const all = list.replace(/#\[cfg\(windows\)\]\s+(\w+)/g, process.platform === "win32" ? "$1" : "").match(/\w+/g);
   // Not every desktop tells which windows are open.
   const known = await window.run(() => [...window.harmless, ...window.asked, ...(window.offers.openWindows ? [] : ["change_window", "close_program"])]);
   const missing = all.filter((command) => !known.includes(command) && !elsewhere.includes(command));

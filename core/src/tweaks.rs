@@ -1,4 +1,4 @@
-//! The switches on the settings page: what people look for most in the settings of their system.
+//! The switches for the settings of the system: what people look for most in them, and what they would rather not have.
 
 #[cfg_attr(windows, path = "tweaks/windows.rs")]
 #[cfg_attr(target_os = "linux", path = "tweaks/linux.rs")]
@@ -22,6 +22,8 @@ pub struct Tweak {
     pub options: Vec<String>,
     pub needs_explorer_restart: bool,
     pub needs_restart: bool,
+    /// Ads, tracking and the like. They are on the page about bloat, and off is better.
+    pub bloat: bool,
     /// Where its value is kept.
     kept: Kept,
 }
@@ -40,6 +42,7 @@ pub struct Row {
     pub needs_explorer_restart: bool,
     pub needs_restart: bool,
     pub needs_admin: bool,
+    pub bloat: bool,
     /// `None` when the system did not tell.
     pub value: Option<u32>,
 }
@@ -54,6 +57,7 @@ impl Tweak {
             options: Vec::new(),
             needs_explorer_restart: false,
             needs_restart: kept.needs_admin(),
+            bloat: false,
             kept,
         }
     }
@@ -95,6 +99,7 @@ impl Tweak {
             needs_explorer_restart: self.needs_explorer_restart,
             needs_restart: self.needs_restart,
             needs_admin: self.kept.needs_admin(),
+            bloat: self.bloat,
             value: self.read(),
         }
     }

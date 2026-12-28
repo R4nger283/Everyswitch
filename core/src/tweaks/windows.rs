@@ -10,7 +10,7 @@ use super::{Row, Tweak};
 use crate::input::{self, Switch};
 use crate::operation::{Action, Own, RegistryChange};
 use crate::registry::{Key, Root, Value};
-use crate::{power, t};
+use crate::{power, t, win};
 
 /// Whom to tell after a value in the registry has changed.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -39,7 +39,16 @@ pub fn announce(announcement: Announcement) {
 
 /// The only values for the whole computer that the elevated helper may write.
 pub fn is_allowed_machine_value(change: &RegistryChange) -> bool {
-    [(GRAPHICS_DRIVERS, "HwSchMode"), (SESSION_POWER, "HiberbootEnabled")].iter().any(|(path, name)| {
+    const ALLOWED: &[(&str, &str)] = &[
+        (GRAPHICS_DRIVERS, "HwSchMode"),
+        (SESSION_POWER, "HiberbootEnabled"),
+        (WIDGETS, "AllowNewsAndInterests"),
+        (EDGE, "StartupBoostEnabled"),
+        (EDGE, "BackgroundModeEnabled"),
+        (DIAGNOSTICS, "AllowTelemetry"),
+        (DIAGNOSTICS_POLICY, "AllowTelemetry"),
+    ];
+    ALLOWED.iter().any(|(path, name)| {
         change.root == Root::Machine
             && change.path.eq_ignore_ascii_case(path)
             && change.name.eq_ignore_ascii_case(name)
@@ -75,6 +84,39 @@ const GRAPHICS_DRIVERS: &str = r"SYSTEM\CurrentControlSet\Control\GraphicsDriver
 
 const SESSION_POWER: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Power";
 
+/// What Windows shows, installs and advertises for Microsoft and others.
+const CONTENT: &str = r"Software\Microsoft\Windows\CurrentVersion\ContentDeliveryManager";
+
+const PROFILE: &str = r"Software\Microsoft\Windows\CurrentVersion\UserProfileEngagement";
+
+const SEARCH_BOX: &str = r"Software\Microsoft\Windows\CurrentVersion\SearchSettings";
+
+const TAILORED: &str = r"Software\Microsoft\Windows\CurrentVersion\Privacy";
+
+const TYPING: &str = r"Software\Microsoft\Input\TIPC";
+
+const SPEECH: &str = r"Software\Microsoft\Speech_OneCore\Settings\OnlineSpeechPrivacy";
+
+const FEEDBACK: &str = r"Software\Microsoft\Siuf\Rules";
+
+/// The button on the taskbar has a value of its own, but Windows no longer lets other programs write it.
+const WIDGETS: &str = r"SOFTWARE\Policies\Microsoft\Dsh";
+
+const EDGE: &str = r"SOFTWARE\Policies\Microsoft\Edge";
+
+/// Where the settings of Windows keep the level.
+const DIAGNOSTICS: &str = r"SOFTWARE\Microsoft\Windows\CurrentVersion\Policies\DataCollection";
+
+const DIAGNOSTICS_POLICY: &str = r"SOFTWARE\Policies\Microsoft\Windows\DataCollection";
+
+/// One of several numbers that belong together: where it is, what it is when off, and what it is when on. Without a
+/// number for on it goes away.
+type Part = (&'static str, &'static str, u32, Option<u32>);
+
+/// The levels of diagnostic data.
+const REQUIRED: u32 = 1;
+const OPTIONAL: u32 = 3;
+
 /// Where a setting is kept and what its values are.
 pub enum Kept {
     /// A number in the registry: what off and on are (or each option), and what a missing value means.
@@ -86,6 +128,13 @@ pub enum Kept {
         default: u32,
         announce: Announcement,
     },
+    /// Off means that every part has its number for off. Anything else is on.
+    Together {
+        root: Root,
+        parts: &'static [Part],
+    },
+    /// How much Windows tells Microsoft about the use of this computer. What it needs for updates it always sends.
+    Diagnostics,
     Switch(Switch),
     /// An empty text turns the new menu off; without it Windows uses the new one.
     ClassicMenu,
@@ -106,7 +155,10 @@ impl Kept {
     }
 
     pub fn needs_admin(&self) -> bool {
-        matches!(self, Self::Number { root: Root::Machine, .. })
+        matches!(
+            self,
+            Self::Number { root: Root::Machine, .. } | Self::Together { root: Root::Machine, .. } | Self::Diagnostics
+        )
     }
 
     /// How many values there are, if the number isn't always two.
@@ -123,6 +175,17 @@ impl Kept {
             Self::Number { root, path, name, values, default, .. } => {
                 let value = Key::open(*root, path).and_then(|key| key.dword(name)).unwrap_or(*default);
                 Some(values.iter().position(|v| *v == value).unwrap_or(0) as u32)
+            }
+            Self::Together { root, parts } => {
+                let is_on = |(path, name, off, _): &Part| {
+                    Key::open(*root, path).and_then(|key| key.dword(name)).is_none_or(|value| value > *off)
+                };
+                Some(u32::from(parts.iter().any(is_on)))
+            }
+            Self::Diagnostics => {
+                let level = |path| Key::open(Root::Machine, path).and_then(|key| key.dword("AllowTelemetry"));
+                let level = level(DIAGNOSTICS_POLICY).or_else(|| level(DIAGNOSTICS));
+                Some(u32::from(level.is_some_and(|level| level > REQUIRED)))
             }
             Self::Switch(switch) => input::switch(*switch).ok().map(u32::from),
             Self::ClassicMenu => {
@@ -153,6 +216,22 @@ impl Kept {
                 let number = values.get(value as usize).or(values.last()).copied().unwrap_or_default();
                 vec![change(*root, path, name, Some(Value::dword(number)))]
             }
+            Self::Together { root, parts } => {
+                let number = |(path, name, off, when_on): &Part| {
+                    change(*root, path, name, if on { *when_on } else { Some(*off) }.map(Value::dword))
+                };
+                parts.iter().map(number).collect()
+            }
+            Self::Diagnostics => vec![
+                // A policy would win over the settings, and they would say that an organization manages this computer.
+                change(Root::Machine, DIAGNOSTICS_POLICY, "AllowTelemetry", None),
+                change(
+                    Root::Machine,
+                    DIAGNOSTICS,
+                    "AllowTelemetry",
+                    Some(Value::dword(if on { OPTIONAL } else { REQUIRED })),
+                ),
+            ],
             Self::Switch(name) => return Action::Own(Own::Switch { name: *name, enabled: on }),
             Self::ClassicMenu => vec![user(CLASSIC_MENU, "", on.then(|| Value::text("")))],
             Self::GameRecording => vec![
@@ -179,6 +258,10 @@ fn number(path: &'static str, name: &'static str, values: &'static [u32], defaul
 
 fn machine_number(path: &'static str, name: &'static str, values: &'static [u32], default: u32) -> Kept {
     Kept::Number { root: Root::Machine, path, name, values, default, announce: Announcement::Nobody }
+}
+
+fn several(parts: &'static [Part]) -> Kept {
+    Kept::Together { root: Root::User, parts }
 }
 
 pub fn all() -> Vec<Tweak> {
@@ -214,12 +297,6 @@ pub fn all() -> Vec<Tweak> {
             .about(t!("Ends a stuck program from the taskbar")),
         new("taskbarAutoHide", &taskbar, t!("Hide the taskbar automatically"), Kept::Switch(Switch::TaskbarAutoHide)),
         new(
-            "startSuggestions",
-            &taskbar,
-            t!("Suggestions in Start"),
-            number(ADVANCED, "Start_IrisRecommendations", &[0, 1], 1),
-        ),
-        new(
             "fileExtensions",
             &explorer,
             t!("Show file extensions"),
@@ -254,16 +331,140 @@ pub fn all() -> Vec<Tweak> {
             .about(t!("Win + V shows what you copied last")),
         new("camera", &privacy, t!("Let apps use the camera"), Kept::Consent("webcam")),
         new("microphone", &privacy, t!("Let apps use the microphone"), Kept::Consent("microphone")),
-        new("advertisingId", &privacy, t!("Advertising ID"), number(ADVERTISING, "Enabled", &[0, 1], 1))
-            .about(t!("Lets apps recognize you for ads")),
         new("fastStartup", &startup, t!("Fast startup"), machine_number(SESSION_POWER, "HiberbootEnabled", &[0, 1], 1))
             .about(t!("Saves the kernel to disk on shutdown; starting is faster, but it isn't a full shutdown")),
     ]
+    .into_iter()
+    .chain(bloat())
+    .collect()
 }
 
-/// Fast startup needs hibernation; without it the switch does nothing.
+/// What Windows does for its maker and not for the one who sits in front of it.
+fn bloat() -> Vec<Tweak> {
+    let (ads, background, usage) = (t!("Ads and suggestions"), t!("In the background"), t!("Usage data"));
+    let new = |id, group: &str, name, kept| Tweak { bloat: true, ..Tweak::new(id, group, name, kept) };
+    vec![
+        new("startSuggestions", &ads, t!("Suggestions in Start"), number(ADVANCED, "Start_IrisRecommendations", &[0, 1], 1))
+            .about(t!("Tips, websites and new apps among your own")),
+        new(
+            "accountReminders",
+            &ads,
+            t!("Account reminders in Start"),
+            number(ADVANCED, "Start_AccountNotifications", &[0, 1], 1),
+        )
+        .about(t!("Asks you to sign in to Microsoft or to back up your files")),
+        new("webSearch", &ads, t!("Web results in the search"), number(SEARCH, "BingSearchEnabled", &[0, 1], 1))
+            .about(t!("Without them, Start only finds what is on this computer")),
+        new(
+            "searchHighlights",
+            &ads,
+            t!("Pictures and news in the search"),
+            number(SEARCH_BOX, "IsDynamicSearchBoxEnabled", &[0, 1], 1),
+        ),
+        new(
+            "sponsoredApps",
+            &ads,
+            t!("Apps that install themselves"),
+            several(&[
+                (CONTENT, "SilentInstalledAppsEnabled", 0, Some(1)),
+                (CONTENT, "PreInstalledAppsEnabled", 0, Some(1)),
+                (CONTENT, "OemPreInstalledAppsEnabled", 0, Some(1)),
+            ]),
+        )
+        .about(t!("Windows may add sponsored apps without asking")),
+        new(
+            "settingsSuggestions",
+            &ads,
+            t!("Suggestions in the settings of Windows"),
+            several(&[
+                (CONTENT, "SubscribedContent-338393Enabled", 0, Some(1)),
+                (CONTENT, "SubscribedContent-353694Enabled", 0, Some(1)),
+                (CONTENT, "SubscribedContent-353696Enabled", 0, Some(1)),
+            ]),
+        ),
+        new(
+            "lockScreenTips",
+            &ads,
+            t!("Tips and ads on the lock screen"),
+            several(&[
+                (CONTENT, "SubscribedContent-338387Enabled", 0, Some(1)),
+                (CONTENT, "RotatingLockScreenOverlayEnabled", 0, Some(1)),
+            ]),
+        )
+        .about(t!("The pictures stay")),
+        new(
+            "windowsTips",
+            &ads,
+            t!("Tips about Windows"),
+            several(&[
+                (CONTENT, "SubscribedContent-338389Enabled", 0, Some(1)),
+                (CONTENT, "SoftLandingEnabled", 0, Some(1)),
+            ]),
+        )
+        .about(t!("Notifications about what else Windows can do")),
+        new(
+            "welcomePage",
+            &ads,
+            t!("Welcome page after updates"),
+            several(&[(CONTENT, "SubscribedContent-310093Enabled", 0, Some(1))]),
+        ),
+        new(
+            "finishSetup",
+            &ads,
+            t!("\"Finish setting up this device\""),
+            number(PROFILE, "ScoobeSystemSettingEnabled", &[0, 1], 1),
+        )
+        .about(t!("Offers OneDrive and Microsoft 365 after signing in")),
+        new("explorerAds", &ads, t!("Ads in File Explorer"), number(ADVANCED, "ShowSyncProviderNotifications", &[0, 1], 1))
+            .about(t!("Mostly for OneDrive")),
+        new(
+            "widgets",
+            &background,
+            t!("Widgets"),
+            Kept::Together { root: Root::Machine, parts: &[(WIDGETS, "AllowNewsAndInterests", 0, None)] },
+        )
+        .about(t!("News and weather on the taskbar; they keep a small browser running")),
+        new(
+            "edgeBackground",
+            &background,
+            t!("Edge in the background"),
+            Kept::Together {
+                root: Root::Machine,
+                parts: &[(EDGE, "StartupBoostEnabled", 0, None), (EDGE, "BackgroundModeEnabled", 0, None)],
+            },
+        )
+        .about(t!("Starts with Windows and stays when you close it; when off, Edge says an organization manages it")),
+        new("optionalDiagnostics", &usage, t!("Optional diagnostic data"), Kept::Diagnostics)
+            .about(t!("Which websites and apps you use; what Windows needs for updates it always sends")),
+        new(
+            "personalAds",
+            &usage,
+            t!("Personal tips and ads"),
+            number(TAILORED, "TailoredExperiencesWithDiagnosticDataEnabled", &[0, 1], 1),
+        )
+        .about(t!("Made from the diagnostic data of this computer")),
+        new("advertisingId", &usage, t!("Advertising ID"), number(ADVERTISING, "Enabled", &[0, 1], 1))
+            .about(t!("Lets apps recognize you for ads")),
+        new("typingData", &usage, t!("Samples of what you write"), number(TYPING, "Enabled", &[0, 1], 1))
+            .about(t!("Microsoft improves its typing suggestions with them")),
+        new("onlineSpeech", &usage, t!("Online speech recognition"), number(SPEECH, "HasAccepted", &[0, 1], 0))
+            .about(t!("Sends your voice to Microsoft; dictating with Win + H needs it")),
+        new("appLaunches", &usage, t!("Remember which apps you open"), number(ADVANCED, "Start_TrackProgs", &[0, 1], 1))
+            .about(t!("Start and the search show those first")),
+        new("feedback", &usage, t!("Questions about Windows"), several(&[(FEEDBACK, "NumberOfSIUFInPeriod", 0, None)]))
+            .about(t!("Now and then Windows asks what you think of it")),
+    ]
+}
+
+/// Leaves out what does nothing on this computer.
 pub fn is_offered(row: &Row) -> bool {
-    row.id != "fastStartup" || power::can_hibernate()
+    match row.id {
+        // It is a part of hibernation.
+        "fastStartup" => power::can_hibernate(),
+        "edgeBackground" => win::has_edge(),
+        "taskbarAlignment" | "endTask" | "classicMenu" | "startSuggestions" | "accountReminders" | "widgets" => win::is_11(),
+        _ => true,
+    }
 }
 
 /// Both halves of the dark theme.

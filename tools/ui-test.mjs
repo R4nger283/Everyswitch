@@ -13,9 +13,8 @@ import { openWindow, wait } from "./window.mjs";
 
 const [exe = "target/debug/everyswitch.exe", pictures, parts] = process.argv.slice(2);
 const faults = [];
-const PAGES = ["desk", "display", "power", "programs", "installed", "startup", "services", "disk", "network", "devices", "system", "console", "history", "settings"];
-
 const onWindows = process.platform === "win32";
+const PAGES = ["desk", "display", "power", "optimizer", onWindows && "debloat", "programs", "installed", "startup", "services", "disk", "network", "devices", "system", "console", "history", "settings"].filter(Boolean);
 
 // Undoing this deletes a value that is not there, and on Linux a file that is not there.
 const NOTHING = onWindows ? { type: "registry", values: [{ root: "HKCU", path: "Software\\Everyswitch test", name: "nothing", value: null }], announce: "nobody" } : { type: "autostart", enabled: false };
@@ -246,12 +245,78 @@ const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "
   await window.click("Cancel", "dialog.question");
 });
 
+// The page about bloat is only there on Windows, but it looks the same everywhere.
+function answersOfWindows(core) {
+  const app = (name, description, more) => ({ id: name, name, description, icon: null, recommended: true, uninstaller: null, ...more });
+  const row = (id, group, description, needsAdmin = false) => ({ id, group, name: `The switch ${id}`, description, options: [], keywords: "", needsExplorerRestart: false, needsRestart: needsAdmin, needsAdmin, bloat: true, value: 1 });
+  const switches = [row("a", "Ads and suggestions", ""), row("b", "In the background", "Starts with Windows and stays when you close it; when off, Edge says an organization manages it", true), row("c", "Usage data", "Short")];
+  const line = (title) => ({ id: "1", time: Date.now(), title, canUndo: true, undone: false });
+  window.asked = [];
+  return {
+    start: async () => ({ ...(await core.invoke("start")), system: "windows" }),
+    read_bloat: () => [app("News", "News, with ads"), app("Tips", "Explains Windows"), app("Copilot", "It has an uninstaller of its own", { uninstaller: "x" }), app("Phone Link", "Shows the messages and pictures of your phone", { recommended: false })],
+    async remove_bloat({ id }) {
+      window.asked.push(id);
+      if (id === "Tips") throw { code: 5, message: "Windows could not remove it" };
+      return line(`Removed: ${id}`);
+    },
+    read_tweaks: () => [...switches, { ...switches[0], id: "d", name: "Not bloat", bloat: false }],
+    set_tweak: ({ id, value }) => ((switches.find((one) => one.id === id).value = value), line("A switch")),
+    turn_off_bloat: () => (switches.forEach((one) => (one.value = 0)), line("Ads and tracking: off")),
+    check_computer: () => [
+      { name: "Refresh rate", detail: "A monitor with a long name: 60 Hz now, 144 Hz are possible", good: false, remedy: { type: "mode", device: "X", mode: { width: 1920, height: 1080, hz: 144 }, asksItself: false } },
+      { name: "Monitor cable", detail: "Plugged into AMD Radeon(TM) Graphics, while NVIDIA GeForce RTX 5060 Laptop GPU has nothing to do. Put the cable into the other card", good: false, remedy: null },
+      { name: "Startup", detail: "Start by themselves: 12 of 24", good: false, remedy: { type: "page", page: "startup" } },
+      { name: "Memory", detail: "8.1 GB of 32 GB in use", good: true, remedy: null },
+    ],
+    try_mode: ({ mode }) => void window.asked.push(`${mode.hz} Hz`),
+    restore_mode: () => void window.asked.push("back"),
+  };
+}
+const debloat = () => withWindow("debloat", { port: 9396, settings: { language: "en", theme: "light", page: "debloat" }, pretend: answersOfWindows }, async (window, { check, look }) => {
+  await window.size(940, 600);
+  const chosen = () => window.run(() => [...document.querySelectorAll("#page .row input:checked")].length);
+  await window.until("the apps", () => document.querySelectorAll("#page .row").length === 4);
+  check("only what nobody misses is chosen", (await chosen()) === 2);
+  check("the rail needs no scrolling", await window.run(() => document.querySelector("#rail").scrollHeight <= document.querySelector("#rail").clientHeight));
+  await look("apps");
+  await window.click("Remove", "#page .end");
+  await window.until("the question", () => document.querySelector("dialog.question[open]"));
+  check("names them", (await text(window, "dialog.question p")).startsWith("News, Tips. "));
+  await window.click("Remove", "dialog.question");
+  await window.until("the end", () => document.querySelector(".message.bad"));
+  const states = await window.run(() => [...document.querySelectorAll("#page .state")].map((state) => state.textContent).join());
+  check(`says what came of it: ${states}`, states === "Removed,,");
+  check("asks for each of them", (await window.run(() => window.asked.join())) === "News,Tips");
+
+  await window.click("Ads and tracking", "#page .tabs");
+  await window.until("the switches", () => document.querySelectorAll("#page [role=switch]").length === 3);
+  check("counts them", (await text(window, "#page .line .quiet")) === "Switched on: 3 of 3");
+  await window.click("The switch a");
+  await window.until("the change", () => document.querySelector("#page .line .quiet").textContent === "Switched on: 2 of 3");
+  await look("switches");
+  await window.click("Turn everything off");
+  await window.until("the end", () => document.querySelector("#page .line .quiet").textContent === "Switched on: 0 of 3");
+  check("then there is nothing to turn off", await window.run(() => document.querySelector("#page .line .button").disabled));
+
+  await window.go("optimizer");
+  await window.until("the findings", () => document.querySelectorAll("#page .row").length === 4);
+  await look("optimizer");
+  await window.click("Set 144 Hz");
+  await window.until("the question", () => document.querySelector("dialog.question[open]"));
+  await window.click("Go back", "dialog.question");
+  await window.until("the old picture", () => window.asked.at(-1) === "back");
+  await window.until("the findings again", () => document.querySelectorAll("#page .row").length === 4);
+  await window.click("Have a look");
+  await window.until("the page", () => document.querySelector("#page").dataset.page === "startup");
+});
+
 // The command box and the timer at the bottom belong to no page; they are used above.
 const everything = () => withWindow("everything", { port: 9395, settings: { language: "en", theme: "dark", page: "desk" }, pretend: standIn }, (window, { check }) => pressEverything(window, { pages: PAGES, elsewhere: ["run_suggestion", "cancel_schedule"], check }));
 
 const started = Date.now();
 // Three at a time, so that a small computer can keep up.
-await Promise.all([use().then(normal), smallest().then(madeUp), everything()]);
+await Promise.all([use().then(normal), smallest().then(madeUp).then(debloat), everything()]);
 const seconds = Math.round((Date.now() - started) / 1000);
 console.log(faults.length ? `${faults.join("\n")}\n\n${faults.length} faults, ${seconds} s` : `Everything is fine, ${seconds} s`);
 process.exit(faults.length ? 1 : 0);

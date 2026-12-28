@@ -13,6 +13,8 @@ pub mod audio;
 pub mod base64;
 pub mod command_box;
 pub mod console;
+#[cfg(windows)]
+pub mod debloat;
 pub mod devices;
 pub mod disk;
 pub mod display;
@@ -31,6 +33,7 @@ pub mod metrics;
 pub mod network;
 pub mod open_windows;
 pub mod operation;
+pub mod optimizer;
 pub mod power;
 pub mod processes;
 #[cfg(windows)]

@@ -16,7 +16,7 @@ use serde::Serialize;
 use crate::{Error, Result, power, t, time};
 use system::{bin_contents, empty_bin, folders_of, is_elsewhere, is_ours, on_disk, twin_of, work_quietly};
 
-pub use system::{clean_for_the_system, drives, kinds, recycle, why_protected};
+pub use system::{clean_for_the_system, drives, is_hard_disk, kinds, recycle, why_protected};
 
 /// The kind that isn't a folder like the others.
 const BIN: &str = "recycleBin";

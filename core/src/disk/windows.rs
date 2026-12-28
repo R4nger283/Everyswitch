@@ -11,6 +11,10 @@ use windows::Win32::Storage::FileSystem::{
     BY_HANDLE_FILE_INFORMATION, FILE_READ_ATTRIBUTES, GetDiskFreeSpaceExW, GetDriveTypeW, GetFileInformationByHandle,
     GetLogicalDrives, GetVolumeInformationW,
 };
+use windows::Win32::System::IO::DeviceIoControl;
+use windows::Win32::System::Ioctl::{
+    IOCTL_STORAGE_QUERY_PROPERTY, STORAGE_PROPERTY_QUERY, StorageDeviceSeekPenaltyProperty,
+};
 use windows::Win32::System::Threading::{GetCurrentThread, SetThreadPriority, THREAD_PRIORITY_BELOW_NORMAL};
 use windows::Win32::UI::Shell::{
     FO_DELETE, FOF_ALLOWUNDO, FOF_NOCONFIRMATION, FOF_WANTNUKEWARNING, FOLDERID_Desktop, FOLDERID_Documents,
@@ -47,6 +51,30 @@ pub fn drives() -> Vec<Drive> {
         }
     };
     ('A'..='Z').enumerate().filter(|(i, _)| present >> i & 1 == 1).filter_map(|(_, letter)| read(letter)).collect()
+}
+
+/// Whether a head has to travel to the data.
+pub fn is_hard_disk(root: &Path) -> Option<bool> {
+    let letter = root.to_str()?.trim_end_matches('\\');
+    // Nobody needs rights for this question.
+    let drive = OpenOptions::new().access_mode(0).open(format!(r"\\.\{letter}")).ok()?;
+    let question = STORAGE_PROPERTY_QUERY { PropertyId: StorageDeviceSeekPenaltyProperty, ..Default::default() };
+    // Version, length, and in one byte the answer.
+    let (mut answer, mut length) = ([0u32; 3], 0);
+    unsafe {
+        DeviceIoControl(
+            HANDLE(drive.as_raw_handle()),
+            IOCTL_STORAGE_QUERY_PROPERTY,
+            Some((&raw const question).cast()),
+            size_of_val(&question) as u32,
+            Some(answer.as_mut_ptr().cast()),
+            size_of_val(&answer) as u32,
+            Some(&mut length),
+            None,
+        )
+    }
+    .ok()?;
+    (length > 8).then_some(answer[2] as u8 != 0)
 }
 
 pub fn kinds() -> Vec<CleanupKind> {

@@ -6,9 +6,10 @@ use std::sync::atomic::AtomicBool;
 use std::sync::{LazyLock, Mutex, PoisonError};
 
 use windows::ApplicationModel::{Package, PackageSignatureKind};
-use windows::Management::Deployment::PackageManager;
+use windows::Management::Deployment::{DeploymentOptions, DeploymentResult, PackageManager, PackageVolume};
 use windows::Win32::UI::Shell::FOLDERID_LocalAppData;
 use windows::core::HSTRING;
+use windows_collections::IIterable;
 
 use super::{Program, Update, run};
 use crate::error::CANCELLED;
@@ -19,12 +20,17 @@ const UNINSTALL: &str = r"Software\Microsoft\Windows\CurrentVersion\Uninstall";
 
 const UNINSTALL_32: &str = r"Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall";
 
-pub fn list() -> Vec<Program> {
+fn classic_programs() -> Vec<Program> {
     let mut programs = Vec::new();
     for (root, path) in [(Root::Machine, UNINSTALL), (Root::Machine, UNINSTALL_32), (Root::User, UNINSTALL)] {
         let Some(key) = Key::open(root, path) else { continue };
         programs.extend(key.child_names().iter().filter_map(|id| read(&key.child(id)?, format!("{root:?}|{path}|{id}"))));
     }
+    programs
+}
+
+pub fn list() -> Vec<Program> {
+    let mut programs = classic_programs();
     programs.extend(store_apps().unwrap_or_default());
     // Some programs are registered twice, in the 32-bit and in the 64-bit list.
     let mut seen = HashSet::new();
@@ -94,7 +100,6 @@ fn store_apps() -> windows::core::Result<Vec<Program>> {
             return Ok(None);
         }
         let (id, version) = (package.Id()?, package.Id()?.Version()?);
-        let logo = package.Logo().and_then(|logo| logo.RawUri()).map(|logo| logo.to_string());
         Ok(Some(Program {
             id: id.FullName()?.to_string(),
             name,
@@ -102,7 +107,7 @@ fn store_apps() -> windows::core::Result<Vec<Program>> {
             version: format!("{}.{}.{}.{}", version.Major, version.Minor, version.Build, version.Revision),
             size: None,
             installed: None,
-            icon: logo.ok().and_then(|logo| picture_file(&logo)),
+            icon: logo_of(&package),
             folder: None,
             origin: Some("Microsoft Store"),
             own_uninstaller: false,
@@ -110,6 +115,89 @@ fn store_apps() -> windows::core::Result<Vec<Program>> {
         }))
     };
     Ok(packages("")?.into_iter().filter_map(|package| read(package).ok().flatten()).collect())
+}
+
+fn logo_of(package: &Package) -> Option<String> {
+    picture_file(&package.Logo().ok()?.RawUri().ok()?.to_string())
+}
+
+/// An app from the Store.
+pub struct StoreApp {
+    pub full_name: HSTRING,
+    pub name: String,
+    pub icon: Option<String>,
+    /// A classic program that only has a package to look like an app. Its own uninstaller removes it: this is its id
+    /// in [`list`].
+    pub uninstaller: Option<String>,
+}
+
+/// What this user has of a package family.
+pub fn store_app(family: &str) -> Result<Option<StoreApp>> {
+    let is_part = |package: &Package| -> windows::core::Result<bool> {
+        Ok(package.IsFramework()? || package.IsResourcePackage()? || package.IsBundle()?)
+    };
+    let package = packages(family)?.into_iter().find(|package| is_part(package).is_ok_and(|is_part| !is_part));
+    let Some(package) = package else { return Ok(None) };
+    // Older Windows doesn't have such programs and can't answer.
+    let elsewhere = package.EffectiveExternalPath().map(|path| path.to_string().to_lowercase()).unwrap_or_default();
+    Ok(Some(StoreApp {
+        full_name: package.Id()?.FullName()?,
+        name: package.DisplayName()?.to_string(),
+        icon: logo_of(&package),
+        uninstaller: (!elsewhere.is_empty()).then(|| {
+            let is_its = |program: &Program| program.uninstall.to_lowercase().contains(&elsewhere);
+            classic_programs().into_iter().find(is_its).map_or_else(String::new, |program| program.id)
+        }),
+    }))
+}
+
+/// Removes an app from the Store for this user, together with its data.
+pub fn remove_package(full_name: &HSTRING) -> Result<()> {
+    let result = PackageManager::new()?.RemovePackageAsync(full_name)?.join()?;
+    done(&result, |reason| t!("Windows could not remove it: {0}", reason))
+}
+
+fn done(result: &DeploymentResult, tell: impl FnOnce(HSTRING) -> String) -> Result<()> {
+    match result.ExtendedErrorCode()? {
+        code if code.is_ok() => Ok(()),
+        code => Err(Error::with_code(code.0, tell(result.ErrorText()?))),
+    }
+}
+
+/// Windows keeps what came with it for new accounts, so most apps are back at once. Others come from the Store.
+pub fn bring_back(family: &str, product: &str) -> Result<()> {
+    let has_it = || store_app(family).ok().flatten().is_some();
+    if register(family).is_ok() && has_it() {
+        return Ok(());
+    }
+    let arguments = [
+        "install",
+        "--id",
+        product,
+        "--source",
+        "msstore",
+        "--silent",
+        "--accept-source-agreements",
+        "--accept-package-agreements",
+    ];
+    if run_winget(&arguments, &AtomicBool::new(false)).is_ok() && has_it() {
+        return Ok(());
+    }
+    files::open(&format!("ms-windows-store://pdp/?ProductId={product}"))?;
+    Err(Error::new(t!("Windows has no copy of it. You can install it again in the Microsoft Store, which is open now")))
+}
+
+fn register(family: &str) -> Result<()> {
+    let nothing = None::<&IIterable<HSTRING>>;
+    let manager = PackageManager::new()?;
+    let work = manager.RegisterPackageByFamilyNameAndOptionalPackagesAsync(
+        &HSTRING::from(family),
+        nothing,
+        DeploymentOptions::None,
+        None::<&PackageVolume>,
+        nothing,
+    )?;
+    done(&work.join()?, |reason| reason.to_string())
 }
 
 /// A package names its logo without the size that is part of the real file name: `Logo.png` is
@@ -150,11 +238,7 @@ pub fn uninstall(id: &str) -> Result<()> {
     let program = list().into_iter().find(|program| program.id == id);
     let program = program.ok_or_else(|| Error::new(t!("The app is no longer installed")))?;
     if program.origin.is_some() {
-        let removal = PackageManager::new()?.RemovePackageAsync(&HSTRING::from(id))?.join()?;
-        return match removal.ExtendedErrorCode()? {
-            code if code.is_ok() => Ok(()),
-            code => Err(Error::with_code(code.0, t!("Windows could not remove it: {0}", removal.ErrorText()?))),
-        };
+        return remove_package(&HSTRING::from(id));
     }
     let (file, arguments) = split_command(&program.uninstall);
     let folder = Path::new(&file).parent().filter(|folder| folder.is_dir());

@@ -84,16 +84,18 @@ export function newestOnly(work) {
 /** Puts into `place` what `show` makes of the data, or what went wrong. Keeps the old content while it waits. */
 export async function fill(place, read, show) {
   const late = setTimeout(() => place.childElementCount || place.append(quiet(t("One moment…"))), 250);
+  place.setAttribute("aria-busy", "true");
   try {
     const data = await read();
-    clearTimeout(late);
     place.replaceChildren(...[show(data)].flat());
     return data;
   } catch (error) {
-    clearTimeout(late);
     report(error);
     place.replaceChildren(quiet(error.message), button(t("Try again"), () => fill(place, read, show)));
     return undefined;
+  } finally {
+    clearTimeout(late);
+    place.removeAttribute("aria-busy");
   }
 }
 

@@ -239,6 +239,15 @@ kbd {
   }
 }
 
+@media (max-height: 660px) {
+  #rail {
+    gap: 6px;
+  }
+  .place {
+    padding-block: 2px;
+  }
+}
+
 /* ---- strip --------------------------------------------------------------------------------- */
 
 #strip {
@@ -415,6 +424,22 @@ kbd {
 }
 .dim {
   color: var(--muted);
+}
+/* Stands where the other rows have a box to tick. */
+.no-box {
+  width: 17px;
+  flex: none;
+}
+.fine {
+  color: var(--accent);
+}
+.better {
+  color: var(--lamp);
+}
+/* What was found out may need more room than one line. */
+[data-page="optimizer"] .detail,
+[data-page="debloat"] .detail {
+  white-space: normal;
 }
 /* A lamp for what is running. */
 .row[data-lit]::before {

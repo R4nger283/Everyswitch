@@ -16,11 +16,13 @@ export function system(root) {
   };
   add(root, heading(t("System settings"), searchBox(t("Search"), search)), place, nothing);
   const read = () =>
-    fill(place, async () => Promise.all([call("read_tweaks"), call("read_input"), call("read_system_pages")]), ([tweaks, input, pages]) => {
+    fill(place, async () => Promise.all([call("read_tweaks"), call("read_input"), call("read_system_pages")]), ([all, input, pages]) => {
+      // The others are on the page about bloat.
+      const tweaks = all.filter((tweak) => !tweak.bloat);
       const mouse = t("Mouse and keyboard");
       const numbers = input.filter(({ value }) => value !== null).map(inputRow);
       groups = [...new Set(tweaks.map((tweak) => tweak.group))].map((name) => {
-        const members = tweaks.filter((tweak) => tweak.group === name).map(tweakRow);
+        const members = tweaks.filter((tweak) => tweak.group === name).map((tweak) => tweakRow(tweak));
         if (name === mouse) members.unshift(...numbers);
         return { rows: members, element: panel(name, rows(members)) };
       });
@@ -39,11 +41,13 @@ export function system(root) {
   return read;
 }
 
-function tweakRow(tweak) {
+/** `changed` is called after the switch was used. */
+export function tweakRow(tweak, changed = () => {}) {
   const { id, name, description, options, keywords, needsExplorerRestart, needsRestart, needsAdmin, value } = tweak;
   const change = async (wanted) => {
     const done = await act(call("set_tweak", { id, value: Number(wanted) }));
     if (done && needsExplorerRestart) offerExplorer(name);
+    if (done) changed();
     return done;
   };
   const unknown = value === null;
