@@ -72,8 +72,9 @@ struct Found {
     ours: bool,
 }
 
-/// Everything in one folder. Links are neither listed nor followed.
-fn entries(folder: &Path) -> Vec<Found> {
+/// Everything in one folder. Links are neither listed nor followed. A folder can be so full that canceling has to work
+/// in the middle of it.
+fn entries(folder: &Path, cancel: &AtomicBool) -> Vec<Found> {
     let Ok(entries) = fs::read_dir(folder) else { return Vec::new() };
     let read = |entry: fs::DirEntry| {
         let data = entry.metadata().ok()?;
@@ -94,7 +95,7 @@ fn entries(folder: &Path) -> Vec<Found> {
             ours: is_ours(&data),
         })
     };
-    entries.flatten().filter_map(read).collect()
+    entries.flatten().take_while(|_| !cancel.load(Ordering::Relaxed)).filter_map(read).collect()
 }
 
 fn is_link(path: &Path) -> bool {
@@ -103,11 +104,11 @@ fn is_link(path: &Path) -> bool {
 
 /// Everything below a folder, the folders before their contents.
 fn walk(root: &Path, cancel: &AtomicBool) -> Vec<Found> {
-    let mut all = if is_link(root) { Vec::new() } else { entries(root) };
+    let mut all = if is_link(root) { Vec::new() } else { entries(root, cancel) };
     let mut next = 0;
     while next < all.len() && !cancel.load(Ordering::Relaxed) {
         if all[next].folder {
-            let below = entries(&all[next].path);
+            let below = entries(&all[next].path, cancel);
             all.extend(below);
         }
         next += 1;
@@ -139,7 +140,7 @@ pub fn measure(kind: &str, cancel: &AtomicBool) -> Result<Amount> {
         files.fetch_add(number, Ordering::Relaxed);
     };
     for root in folders_of(kind).iter().filter(|root| !is_link(root)) {
-        let top = entries(root);
+        let top = entries(root, cancel);
         count(&top);
         let folders = Mutex::new(top.into_iter().filter(|f| f.folder));
         std::thread::scope(|scope| {

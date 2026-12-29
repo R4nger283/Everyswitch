@@ -55,6 +55,7 @@ macro_rules! languages {
 }
 
 languages! {
+    Indonesian "id" "Bahasa Indonesia",
     Czech "cs" "Čeština",
     German "de" "Deutsch",
     Spanish "es" "Español",
@@ -66,9 +67,17 @@ languages! {
     Portuguese "pt-BR" "Português (Brasil)",
     Romanian "ro" "Română",
     Swedish "sv" "Svenska",
+    Vietnamese "vi" "Tiếng Việt",
     Turkish "tr" "Türkçe",
+    Greek "el" "Ελληνικά",
     Russian "ru" "Русский",
     Ukrainian "uk" "Українська",
+    Arabic "ar" "العربية",
+    Hindi "hi" "हिन्दी",
+    Japanese "ja" "日本語",
+    Korean "ko" "한국어",
+    SimplifiedChinese "zh-CN" "简体中文",
+    TraditionalChinese "zh-TW" "繁體中文",
 }
 
 impl Language {
@@ -199,6 +208,10 @@ mod tests {
         assert_eq!(Language::of_tag("tr_TR.UTF-8"), Some(Language::Turkish));
         assert_eq!(Language::of_tag("en-GB"), Some(Language::English));
         assert_eq!(Language::of_tag("pt_PT.UTF-8"), Some(Language::Portuguese));
+        assert_eq!(Language::of_tag("zh-CN"), Some(Language::SimplifiedChinese));
+        assert_eq!(Language::of_tag("zh_SG.UTF-8"), Some(Language::SimplifiedChinese));
+        assert_eq!(Language::of_tag("zh-Hant-HK"), Some(Language::TraditionalChinese));
+        assert_eq!(Language::of_tag("zh_TW"), Some(Language::TraditionalChinese));
         assert_eq!(Language::of_tag("C.UTF-8"), None);
         assert_eq!(Language::of_tag(""), None);
         assert!(Language::ALL.iter().enumerate().all(|(i, language)| *language as usize == i));

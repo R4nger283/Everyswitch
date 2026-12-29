@@ -31,7 +31,19 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
-        "languages": ["English", "Turkish"],
+        "languages": [
+          "English", "Indonesian", "Czech", "German", "Spanish", "French", "Italian", "Hungarian",
+          "Dutch", "Polish", "PortugueseBR", "Romanian", "Swedish", "Vietnamese", "Turkish", "Greek",
+          "Russian", "Ukrainian", "Arabic", "Hindi", "Japanese", "Korean", "SimpChinese", "TradChinese"
+        ],
+        "customLanguageFiles": {
+          "Czech": "installer/Czech.nsh",
+          "Greek": "installer/Greek.nsh",
+          "Hindi": "installer/Hindi.nsh",
+          "Hungarian": "installer/Hungarian.nsh",
+          "Indonesian": "installer/Indonesian.nsh",
+          "Romanian": "installer/Romanian.nsh"
+        },
         "displayLanguageSelector": false
       }
     }
