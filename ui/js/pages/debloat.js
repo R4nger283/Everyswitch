@@ -77,7 +77,8 @@ function switches(place) {
     all.disabled = on === 0;
   };
   async function turnOff() {
-    if (await act(call("turn_off_bloat"))) await read();
+    await act(call("turn_off_bloat"));
+    await read();
   }
   const read = async () => {
     await fill(place, () => call("read_tweaks"), (tweaks) => {

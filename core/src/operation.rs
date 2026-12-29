@@ -174,16 +174,20 @@ fn run_as(title: String, actions: Vec<Action>, undo_of: Option<String>) -> Resul
     if actions.iter().any(|action| action.needs_admin() && !action.is_allowed()) {
         return Err(Error::system(INVALID));
     }
-    let undo = actions.iter().map(Action::inverse).collect::<Result<Vec<_>>>()?;
-    let undo: Option<Vec<Action>> = undo.into_iter().rev().collect();
+    let before = actions.iter().map(Action::inverse).collect::<Result<Vec<_>>>()?;
     let (elevated, normal): (Vec<_>, Vec<_>) =
         actions.into_iter().partition(|a| a.needs_admin() && !elevation::is_elevated());
-    if !elevated.is_empty() {
-        elevation::run(&elevated)?;
+    let helped = if elevated.is_empty() { Ok(()) } else { elevation::run(&elevated) };
+    if let Err(error) = helped.and_then(|()| normal.iter().try_for_each(Action::apply)) {
+        // Some of it may have been done before that, and it has to stay possible to take it back.
+        let has_changed = |before: &Action| before.inverse().ok().flatten().is_some_and(|now| now != *before);
+        let done: Vec<Action> = before.into_iter().flatten().filter(has_changed).rev().collect();
+        if !done.is_empty() {
+            history::add(title, done, None);
+        }
+        return Err(error);
     }
-    for action in &normal {
-        action.apply()?;
-    }
+    let undo: Option<Vec<Action>> = before.into_iter().rev().collect();
     Ok(history::add(title, undo.unwrap_or_default(), undo_of))
 }
 

@@ -56,6 +56,19 @@ fn registry_change_and_undo() {
     let stored: Vec<history::Entry> = file.lines().map(|line| serde_json::from_str(line).unwrap()).collect();
     let stored = stored.iter().find(|e| e.id == entry.id).unwrap();
     assert_eq!(stored.undo, entry.undo);
+
+    // No key can have a name that long. What was done before that failed can still be undone.
+    let set = |path: &str| {
+        let values = vec![change(path, "number", Some(Value::dword(8)))];
+        Action::Own(Own::Registry { values, announce: Default::default() })
+    };
+    assert!(operation::run("half", vec![set(PATH), set(&format!(r"{PATH}\{}", "x".repeat(300)))]).is_err());
+    assert_eq!(key.dword("number"), Some(8));
+    let half = history::lines().into_iter().find(|line| line.title == "half").unwrap();
+    operation::undo(&half.id).unwrap();
+    assert_eq!(key.dword("number"), Some(7));
+    assert!(operation::run("nothing", vec![set(&format!(r"{PATH}\{}", "x".repeat(300)))]).is_err());
+    assert!(history::lines().iter().all(|line| line.title != "nothing"));
     registry::delete_user_tree(PATH).unwrap();
     assert!(Key::open(Root::User, PATH).is_none());
 }
@@ -174,10 +187,19 @@ fn startup_switch() {
         let find = || startup::list().into_iter().find(|item| item.id == NAME).unwrap();
         assert!(find().enabled && find().source == Source::UserFolder);
         let off = Action::Startup { source: Source::UserFolder, id: NAME.into(), enabled: false, admin: false };
-        let entry = operation::run("test", vec![off]).unwrap();
+        let entry = operation::run("test", vec![off.clone()]).unwrap();
         assert!(!find().enabled && !startup::is_enabled(Source::UserFolder, NAME).unwrap());
         operation::undo(&entry.id).unwrap();
         assert!(find().enabled && startup::is_enabled(Source::UserFolder, NAME).unwrap());
+
+        // What was done before something failed can still be undone.
+        let impossible = Action::Own(operation::Own::Desktop { changes: Vec::new() });
+        assert!(operation::run("half", vec![off, impossible.clone()]).is_err() && !find().enabled);
+        let half = history::lines().into_iter().find(|line| line.title == "half").unwrap();
+        operation::undo(&half.id).unwrap();
+        assert!(find().enabled);
+        assert!(operation::run("nothing", vec![impossible]).is_err());
+        assert!(history::lines().iter().all(|line| line.title != "nothing"));
     });
     std::fs::remove_file(&file).unwrap();
     result.unwrap();
