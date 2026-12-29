@@ -8,11 +8,11 @@ I wanted one place for everything: sound, screen, power, running programs, start
 
 ### [Download for Windows](../../releases/latest/download/Everyswitch-setup.exe)
 
-Windows will probably warn you about an "unknown publisher". Getting rid of that takes a paid certificate and I don't have one. Click "More info", then "Run anyway". You need 64-bit Windows 10 or 11. So far I've only tried it on Windows 11.
+Windows will probably warn you about an "unknown publisher". Getting rid of that takes a paid certificate and I don't have one. Click "More info", then "Run anyway". You need 64-bit Windows 10 or 11. So far it has only been tried on Windows 11.
 
 ### [Download for Linux (.deb)](../../releases/latest/download/Everyswitch-amd64.deb)
 
-The Linux version is new, so treat it as a trial. It's for Ubuntu 22.04 or newer and Debian 12 or newer. I've used it on Ubuntu 24.04 with GNOME and on Ubuntu 26.04 with KDE Plasma, both in a virtual machine. I haven't tried it on a real Linux computer yet.
+The Linux version is new, so treat it as a trial. It's for Ubuntu 22.04 or newer and Debian 12 or newer. It has been tried on Ubuntu 24.04 with GNOME and on Ubuntu 26.04 with KDE Plasma, both in a virtual machine, but not on a real Linux computer yet.
 
 ### Just type it
 
@@ -49,7 +49,7 @@ This page measures a few things and tells you what it found. Maybe your monitor 
 
 This one is only there on Windows. It lists the apps that came with your computer and ticks the ones hardly anybody misses. You decide which ones go. On the second tab you can turn off ads, suggestions and tracking, one by one or all at once.
 
-If you want an app back, the History page can get it from the Microsoft Store, as long as Microsoft still offers it. What you had saved in the app is gone, though.
+If you want an app back, the History page can bring it back, as long as Microsoft still offers it. What you had saved in the app is gone, though.
 
 ![The debloat page with a list of apps to remove](images/debloat.webp)
 
