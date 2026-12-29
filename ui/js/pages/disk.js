@@ -101,7 +101,7 @@ function explore(place, drives, readDrives) {
   };
 
   function show({ folder, above, items }) {
-    const crumbs = [...above.map(({ name, path }) => h("button", { type: "button", class: "crumb", onclick: () => open(path) }, name, glyph("right"))), h("strong", {}, folder.name)];
+    const crumbs = [...above.map(({ name, path }) => h("button", { type: "button", class: "crumb", onclick: () => open(path) }, h("bdi", {}, name), glyph("right"))), h("strong", { dir: "auto" }, folder.name)];
     const largest = items[0]?.size ?? 1;
     // Files below 5 MB are only counted, see core/src/disk.rs. Nobody frees space with those.
     const shown = items.slice(0, 100);
@@ -119,14 +119,13 @@ function explore(place, drives, readDrives) {
   function sizeRow(item, folder, largest) {
     const bar = h("span", { class: "bar" }, h("i"));
     bar.firstChild.style.width = `${(100 * item.size) / largest}%`;
-    const name = item.folder
-      ? h("button", { type: "button", class: "name", onclick: () => open(item.path) }, glyph("folder"), item.name)
-      : h("span", { class: "name" }, glyph("file"), item.name);
-    if (item.shared > item.size / 20) name.append(h("span", { class: "detail" }, t("{0} of it is also in another folder", size(item.shared))));
+    const shared = item.shared > item.size / 20 && t("{0} of it is also in another folder", size(item.shared));
+    const about = h("span", { class: "about" }, h("span", { class: "name" }, item.name), shared && h("span", { class: "detail" }, shared));
+    const what = item.folder ? h("button", { type: "button", class: "what", onclick: () => open(item.path) }, glyph("folder"), about) : h("span", { class: "what" }, glyph("file"), about);
     return h(
       "div",
       { class: "size-row" },
-      name,
+      what,
       bar,
       h("span", { class: "figure" }, size(item.size)),
       h("span", { class: "figure dim" }, percent((100 * item.size) / Math.max(folder.size, 1))),

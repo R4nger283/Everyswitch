@@ -56,6 +56,9 @@ export function size(bytes) {
   return figure(`${(bytes >= 100 || unit <= 1 ? whole : oneDigit).format(bytes)} ${units[unit]}`);
 }
 
+/** How fast a network card is, as it says on its box: 2.5 Gb/s. */
+export const speed = (bits) => figure(bits >= 1e9 ? `${oneDigit.format(bits / 1e9)} Gb/s` : `${whole.format(bits / 1e6)} Mb/s`);
+
 export function duration(seconds) {
   const [days, hours, minutes] = [86400, 3600, 60].map((unit) => Math.floor(seconds / unit));
   if (days >= 1) return t("{0} d {1} h", days, hours % 24);
@@ -174,7 +177,7 @@ export function choice(label, options, value, change, { disabled } = {}) {
   const element = h("select", { "aria-label": label, disabled });
   element.show = (newOptions, newValue) => {
     const same = element.options.length === newOptions.length && newOptions.every(([v, text], i) => element.options[i].value === String(v) && element.options[i].text === text);
-    if (!same) element.replaceChildren(...newOptions.map(([v, text]) => h("option", { value: v }, text)));
+    if (!same) element.replaceChildren(...newOptions.map(([v, text]) => h("option", { value: v, dir: rightToLeft() && "auto" }, text)));
     element.value = String(newValue);
     current = element.value;
   };

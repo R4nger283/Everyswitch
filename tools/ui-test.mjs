@@ -27,6 +27,8 @@ function lookForFaults() {
   const found = new Set();
   const clean = (element) => [...element.childNodes].filter((node) => !node.classList?.contains("glyph")).map((node) => node.textContent).join("").trim();
   const place = (element) => `${element.tagName.toLowerCase()}.${element.className} "${(clean(element) || element.getAttribute("aria-label") || "").slice(0, 50)}"`;
+  const pen = document.createElement("canvas").getContext("2d");
+  const widthOf = (text, style) => ((pen.font = style.font), pen.measureText(text).width);
   const shown = [...document.querySelectorAll("body *")].filter((element) => element.checkVisibility() && !element.closest("svg, option, script"));
   for (const element of shown) {
     const style = getComputedStyle(element);
@@ -41,11 +43,17 @@ function lookForFaults() {
     const mayBeCut = !window.ownTexts?.has(own) && element.closest(".name, .detail, .title, .artist, .path, .output, .saved, .channels, .scene, .crumb, .device");
     const isBox = style.display !== "inline" && element.clientWidth > 0;
     if (own && isBox && !mayBeCut && element.scrollWidth > element.clientWidth + 1) found.add(`text is cut off: ${place(element)}`);
-    if (element.matches("select") && !mayBeCut) {
-      const pen = document.createElement("canvas").getContext("2d");
-      pen.font = style.font;
-      const needed = pen.measureText(element.selectedOptions[0]?.text ?? "").width + 34;
-      if (needed > element.clientWidth) found.add(`choice is cut off: ${place(element)} ${element.selectedOptions[0].text}`);
+    if (own && style.webkitLineClamp !== "none" && !mayBeCut && element.scrollHeight > element.clientHeight + 1) found.add(`text needs more lines: ${place(element)}`);
+    // Chinese, Japanese and Korean may go on in the next line anywhere.
+    if (own && isBox && window.ownTexts?.has(own) && !/[\u3040-\u9fff\uac00-\ud7af]/.test(own)) {
+      const broken = own.split(/[\s-]+/).find((word) => widthOf(word, style) > element.clientWidth + 1);
+      if (broken) found.add(`"${broken}" is broken in two: ${place(element)}`);
+    }
+    if (element.matches(".about, .what") && element.clientWidth < 100) found.add(`has ${element.clientWidth} px: ${place(element)}`);
+    if (element.matches("select, input[placeholder]") && !mayBeCut) {
+      const text = element.placeholder ?? element.selectedOptions[0]?.text ?? "";
+      const room = element.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight);
+      if (widthOf(text, style) > room + 1) found.add(`${element.localName} is too small: ${text}`);
     }
     // Nothing may stick out of its panel. Lists that scroll sideways are the exception.
     const around = element.parentElement?.closest(".panel, #page, #rail, #strip, dialog");
@@ -331,14 +339,23 @@ const inLanguages = (share) => withWindow(`languages-${share + 1}`, { port: 9397
     }, code);
     await window.until(code, (code) => document.documentElement.lang === code && document.querySelector("#page select"), 20, code);
     await window.run((texts) => void (window.ownTexts = new Set(texts)), Object.values(texts));
+    // What is folded together is opened, and what only comes after a button is asked for.
+    const unfold = async (selector) => {
+      await settled(window, 100);
+      await window.run((selector) => {
+        for (const part of document.querySelectorAll("#page details")) part.open = true;
+        for (const button of document.querySelectorAll(selector)) button.click();
+      }, selector);
+      await settled(window, 100);
+    };
     for (const page of [...new Set([...PAGES, "debloat"])]) {
       await window.go(page);
-      await settled(window, 100);
+      await unfold("#page button.program");
       await look(`${code} ${page}`, { picture: page === "desk" || page === "optimizer" || code === "ar" });
       const views = await window.run(() => document.querySelectorAll("#page .tabs [role=tab]").length);
       for (let i = 1; i < views; i++) {
         await window.run((i) => document.querySelectorAll("#page .tabs [role=tab]")[i].click(), i);
-        await settled(window, 100);
+        await unfold(["installed", "disk"].includes(page) ? "#page .stack .main" : "none");
         await look(`${code} ${page} ${i + 1}`, { picture: page === "debloat" || code === "ar" });
       }
     }

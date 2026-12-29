@@ -35,7 +35,7 @@ let undone = () => {};
 export const whenUndone = (work) => (undone = work);
 
 export function say(text, { bad = false, line } = {}) {
-  const parts = [h("span", { class: "text" }, text)];
+  const parts = [h("span", { class: "text", title: text }, text)];
   if (bad) parts.unshift(glyph("warning"));
   if (line?.canUndo) parts.push(button(t("Undo"), () => undo(line.id), { kind: "small", sign: "undo" }));
   message.classList.toggle("bad", bad);

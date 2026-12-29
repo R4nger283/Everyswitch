@@ -1,6 +1,6 @@
 // Installed programs: opening, removing and updating them.
 
-import { add, button, day, filter, fold, glyph, h, heading, linux, number, picture, quiet, row, rows, searchBox, size, t, tabs } from "../kit.js";
+import { add, button, day, figure, filter, fold, glyph, h, heading, linux, number, picture, quiet, row, rows, searchBox, size, t, tabs } from "../kit.js";
 import { act, ask, call, fill } from "../program.js";
 
 export function installed(root) {
@@ -90,7 +90,7 @@ function updates(place) {
     fill(place, () => call("find_updates"), (list) => {
       if (!list.length) return quiet(t("Everything is up to date"));
       const elements = list.map((update) => {
-        const element = row({ icon: update.icon ? picture(update.icon) : h("span", { class: "picture" }, glyph("apps")), name: update.name, detail: update.current && `${update.current} → ${update.available}` }, button(t("Update"), () => install([element])));
+        const element = row({ icon: update.icon ? picture(update.icon) : h("span", { class: "picture" }, glyph("apps")), name: update.name, detail: update.current && figure(`${update.current} → ${update.available}`) }, button(t("Update"), () => install([element])));
         element.update = update;
         return element;
       });

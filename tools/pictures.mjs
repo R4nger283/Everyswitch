@@ -96,6 +96,7 @@ try {
   await wait(1500);
   await window.type("shut down in 45 min");
   await window.until("the suggestion", () => document.querySelector("#found [role=option]")?.textContent.includes("45 min"));
+  await wait(500);
   await picture("command-box");
   await window.press("Escape");
 

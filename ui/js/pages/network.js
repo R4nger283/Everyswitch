@@ -1,6 +1,6 @@
 // The connections of this computer, and which programs use them.
 
-import { add, button, choice, glyph, h, heading, linux, number, panel, picture, quiet, row, rows, shield, t, toggle } from "../kit.js";
+import { add, button, choice, figure, glyph, h, heading, linux, number, panel, picture, quiet, row, rows, shield, speed, t, toggle } from "../kit.js";
 import { act, ask, call, every, fill } from "../program.js";
 
 export function network(root) {
@@ -28,7 +28,7 @@ export function network(root) {
 }
 
 function adapterPanel(adapter, { dnsOptions, dnsRedirected }, read) {
-  const { id, device, name, model, enabled, connected, ip, gateway, dns, manualDns, mac, speed, wireless } = adapter;
+  const { id, device, name, model, enabled, connected, ip, gateway, dns, manualDns, mac, wireless } = adapter;
   const change = async (on) => {
     const sure = on || !connected || (await ask(t("Turn {0} off?", name), t("You are offline until you turn it on again."), t("Turn off"), { danger: true }));
     if (!sure) return undefined;
@@ -45,7 +45,7 @@ function adapterPanel(adapter, { dnsOptions, dnsRedirected }, read) {
     [t("Address"), ip],
     [t("Router"), gateway],
     ["DNS", dns.join(", ")],
-    [t("Speed"), speed > 0 && speed < 1e12 && (speed >= 1e9 ? `${number(speed / 1e9)} Gb/s` : `${number(speed / 1e6)} Mb/s`)],
+    [t("Speed"), adapter.speed > 0 && adapter.speed < 1e12 && speed(adapter.speed)],
     [t("Hardware address"), mac],
   ].filter(([, value]) => value);
   const same = (option) => option.servers.length > 0 && option.servers.every((server) => dns.includes(server));
@@ -83,7 +83,7 @@ function pings(gateway) {
     if (cell.times.length > 30) cell.times.shift();
     const answered = cell.times.filter((one) => one !== null);
     const lost = cell.times.length - answered.length;
-    cell.output.textContent = time === null ? t("no answer") : `${time} ms`;
+    cell.output.textContent = time === null ? t("no answer") : figure(`${time} ms`);
     cell.detail.textContent = answered.length > 2 ? [t("longest {0} ms", Math.max(...answered)), lost > 0 && t("{0} lost", lost)].filter(Boolean).join(" · ") : "";
   };
   every(1, element, () => Promise.all(cells.map(ask)));

@@ -215,7 +215,7 @@ const power = () => panel(t("Power"), powerButtons(["lock", "sleep", "restart", 
 
 function scenes() {
   const list = h("div", { class: "scenes" });
-  const name = h("input", { type: "text", maxlength: 40, placeholder: t("Name, like Gaming"), "aria-label": t("Name of the scene") });
+  const name = h("input", { type: "text", maxlength: 40, placeholder: t("Name"), "aria-label": t("Name of the scene") });
   const read = () =>
     fill(list, () => call("read_scenes"), (scenes) =>
       scenes.length

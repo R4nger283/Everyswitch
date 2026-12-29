@@ -274,10 +274,14 @@ kbd {
   align-items: center;
   gap: 10px;
 }
+/* The strip has room for two lines. */
 .message .text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
   overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
 }
 .message.bad {
   color: var(--danger);
@@ -295,8 +299,9 @@ kbd {
 
 /* ---- page ---------------------------------------------------------------------------------- */
 
+/* On Linux the text of a choice counts even where it is cut off, and the page would scroll sideways. */
 #page {
-  overflow-y: auto;
+  overflow: hidden auto;
   padding: 16px 20px 22px;
   outline: none;
 }
@@ -447,6 +452,17 @@ kbd {
 .better {
   color: var(--lamp);
 }
+/* The titles of windows are long. Where the controls leave them too little room, those go below. */
+[data-page="programs"] .row {
+  flex-wrap: wrap;
+  row-gap: 2px;
+}
+[data-page="programs"] .about {
+  flex-basis: 200px;
+}
+[data-page="programs"] .controls {
+  margin-inline-start: auto;
+}
 /* What we write ourselves may need more room than one line. */
 :is([data-page="optimizer"], [data-page="debloat"], [data-page="system"], [data-page="devices"], [data-page="disk"]) .about :is(.name, .detail) {
   white-space: normal;
@@ -577,13 +593,14 @@ select {
   text-overflow: ellipsis;
   /* With an arrow of our own, because the one of Linux looks like it came from another program. */
   appearance: none;
-  padding-inline-end: 28px;
+  padding-inline-end: 26px;
   background:
     linear-gradient(45deg, transparent 50%, var(--muted) 50%) calc(100% - 15px) 55% / 5px 5px no-repeat,
     linear-gradient(-45deg, transparent 50%, var(--muted) 50%) calc(100% - 10px) 55% / 5px 5px no-repeat,
     var(--field);
 }
 [dir="rtl"] select {
+  text-align: right;
   background-position:
     10px 55%,
     15px 55%,
@@ -834,22 +851,25 @@ dialog::backdrop {
 }
 .mixer header {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 14px;
+  gap: 8px 14px;
   margin-bottom: 12px;
 }
 .mixer header h1 {
-  flex: 1 0 auto;
+  margin-inline-end: auto;
 }
 .device {
   display: flex;
   align-items: center;
   gap: 7px;
+  flex: 1 90px;
   min-width: 0;
+  max-width: 205px;
   color: var(--muted);
 }
 .device select {
-  width: 178px;
+  flex: 1;
   color: var(--text);
 }
 .mixer-body {
@@ -865,11 +885,14 @@ dialog::backdrop {
   gap: 4px;
   overflow-x: auto;
 }
+/* As wide as the longest word of its name, within limits. */
 .channel {
-  width: 80px;
+  width: min-content;
+  min-width: 80px;
+  max-width: 100px;
   flex: none;
   display: grid;
-  grid-template-rows: auto minmax(120px, 1fr) auto auto 32px;
+  grid-template: auto minmax(120px, 1fr) auto auto 32px / minmax(min-content, 1fr);
   justify-items: center;
   gap: 7px;
   padding: 10px 4px 6px;
@@ -883,6 +906,7 @@ dialog::backdrop {
   font-variant-numeric: tabular-nums;
 }
 .channel .name {
+  align-self: start;
   max-width: 100%;
   font-size: 12px;
   line-height: 1.25;
@@ -891,7 +915,7 @@ dialog::backdrop {
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 /* The way of a fader, with a scale like on a desk. The scale ends where the middle of the cap does. */
 .throw {
@@ -1145,14 +1169,21 @@ summary:hover {
 }
 .timer {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
 }
 details .timer {
   margin-top: 10px;
 }
+.timer .line {
+  flex-wrap: wrap;
+}
 .timer .line span {
   flex: 1;
   color: var(--muted);
+}
+.timer .line .button {
+  margin-inline-start: auto;
 }
 .scenes {
   display: grid;
@@ -1339,19 +1370,17 @@ details .timer {
   align-items: center;
   gap: 10px;
   min-height: 34px;
+  padding: 2px 0;
 }
-.size-row .name {
+.what {
   display: flex;
   align-items: center;
-  gap: 9px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 11px;
 }
-.size-row .name .glyph {
+.what .glyph {
   color: var(--muted);
 }
-.size-row button.name:hover {
+button.what:hover .name {
   text-decoration: underline;
 }
 
@@ -1457,10 +1486,7 @@ details .timer {
 
 @media (max-width: 1040px) {
   .desk {
-    grid-template-columns: minmax(0, 1fr) 236px;
-  }
-  .device select {
-    width: 130px;
+    grid-template-columns: minmax(0, 1fr) 252px;
   }
   .chart {
     gap: 0 4px;

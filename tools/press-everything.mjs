@@ -95,7 +95,7 @@ async function press() {
   const kindOf = (element) => {
     const around = element.closest(".process, .row, .size-row, .entry, .channel, .scene, .saved");
     const own = around?.querySelector(".name, button")?.textContent;
-    const many = element.matches(".tile, .chip, .crumb, [type=radio], button.name, button.program");
+    const many = element.matches(".tile, .chip, .crumb, [type=radio], button.what, button.program");
     const tab = page.querySelector("[aria-selected=true]")?.textContent;
     return [tab, around?.className, element.tagName, element.type, element.className, many ? "" : nameOf(element).replace(own || "?", "…")].join(" ");
   };
