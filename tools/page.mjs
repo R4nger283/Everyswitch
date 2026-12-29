@@ -31,13 +31,15 @@ const TYPING = [
   ['dark theme off', 'and on again in the evening', moon],
   ['lock', 'sleep and sign out work too', padlock],
   ['next', 'or pause, whatever is playing', next],
-  ['ses 30', 'the same in Turkish', () => fader(0.3, 'mint')],
+  ['ses 30', 'the same in Turkish, one of 24 languages', () => fader(0.3, 'mint')],
 ];
 
 const INSIDE = [
   ['A mixing desk', 'Every program that makes sound has its own fader. If you have a setup you like, say for gaming, save it as a scene and bring it back with one click.'],
   ['Screen', "Brightness, contrast, resolution and refresh rate. If you don't confirm a new resolution within 15 seconds, the old one comes back."],
   ['Power', 'Shut down, restart, sleep or lock, now or later. The power plan is there too.'],
+  ['Optimizer', 'Finds out what slows the computer down. Nothing changes until you press a button.'],
+  ['Debloat', 'Removes the apps that came with Windows and nobody asked for, and turns off ads and tracking. Only on Windows.'],
   ['Running programs', 'See what keeps the computer busy. End it, freeze it or give it a lower priority.'],
   ['Installed programs', 'Open them, update them or remove them.'],
   ['Startup and services', 'See what runs without being asked, and turn it off.'],
@@ -183,7 +185,7 @@ const page = `<!doctype html>
     <p>I wanted one place to control everything on my computer, so I'm making this.</p>
     <p>Sound, screen, power, programs, startup, services, disk, network, and the settings that hide three menus deep.</p>
     <a class="go" href="${SETUP}"><span>Download for Windows</span></a>
-    <p class="small">64-bit Windows 10 or 11, 3 MB, in English and Turkish.</p>
+    <p class="small">64-bit Windows 10 or 11, 3 MB, in 24 languages.</p>
     <p class="small"><a href="${DEB}">Download for Linux (.deb)</a>. The Linux version is a trial, for Ubuntu 22.04 or Debian 12 and newer.</p>
   </div>
   <div class="toys">
@@ -206,7 +208,7 @@ const page = `<!doctype html>
   </div>
 </section>
 <section class="two cream">${ridge(41, ...SAND)}<div class="columns">
-  <div><h2>Most of it can be undone</h2><p>Every change goes into a history with an undo button. It can't bring back a program you removed or files you cleaned up.</p><p>Changes that need an administrator have a small shield next to them, and your computer asks you first.</p></div>
+  <div><h2>Most of it can be undone</h2><p>Every change goes into a history with an undo button. It can't bring back files you cleaned up or a normal program you removed.</p><p>Changes that need an administrator have a small shield next to them, and your computer asks you first.</p></div>
   <div><h2>Windows will warn you</h2><p>You will probably see an “unknown publisher” message. Getting rid of it takes a paid certificate and I don't have one.</p><ol><li>Click <b>More info</b>.</li><li>Then click <b>Run anyway</b>.</li></ol></div>
 </div></section>
 <section class="two mint">${ridge(23, ...MINT)}<div class="columns">

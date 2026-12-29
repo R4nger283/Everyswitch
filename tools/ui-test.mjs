@@ -163,7 +163,8 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await window.run(() => document.querySelector("#page .command").focus());
   await window.type(onWindows ? "6 * 7; Write-Error 'that is wrong'" : "echo $((6 * 7)); echo 'that is wrong' >&2");
   await window.press("Enter");
-  await window.until("the answer", () => /42[^]*that is wrong/.test(document.querySelector(".output").textContent));
+  // The two ways out of a program don't wait for each other.
+  await window.until("the answer", () => document.querySelector(".output").textContent.includes("42") && document.querySelector(".output .bad"));
   check("mistakes are red", (await text(window, ".output .bad")).includes("that is wrong"));
 
   // Whoever switches the view before the first one has its data must not get that one after all.
