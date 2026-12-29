@@ -42,6 +42,7 @@
           "Hindi": "installer/Hindi.nsh",
           "Hungarian": "installer/Hungarian.nsh",
           "Indonesian": "installer/Indonesian.nsh",
+          "Polish": "installer/Polish.nsh",
           "Romanian": "installer/Romanian.nsh"
         },
         "displayLanguageSelector": false
