@@ -129,7 +129,8 @@ impl Context {
             context.add_titled(&program.name, title, "", EntryKind::Program, t!("Running program"), command);
             context.icon(program.path);
         }
-        for app in apps::list().unwrap_or_default() {
+        // This program is open already.
+        for app in apps::list().unwrap_or_default().into_iter().filter(|app| app.name != "Everyswitch") {
             let title = t!("Open {0}", app.name);
             context.add_titled(
                 &app.name,

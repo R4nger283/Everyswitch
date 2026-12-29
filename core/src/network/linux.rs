@@ -107,7 +107,11 @@ pub fn set_dns(id: &str, servers: &[String]) -> Result<()> {
         "ipv6.ignore-auto-dns",
         only_these,
     ]))?;
-    output(quiet("nmcli").args(["connection", "up", id]))?;
+    // This way the connection isn't interrupted. Where it can't be done, it starts again.
+    let device = output(quiet("nmcli").args(["-g", "GENERAL.DEVICES", "connection", "show", id]))?;
+    if output(quiet("nmcli").args(["device", "reapply", device.trim()])).is_err() {
+        output(quiet("nmcli").args(["connection", "up", id]))?;
+    }
     let _ = flush_dns();
     Ok(())
 }
