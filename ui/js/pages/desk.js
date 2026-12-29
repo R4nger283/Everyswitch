@@ -1,7 +1,7 @@
 // The desk: every volume and the brightness as faders, and what the computer is doing.
 
 import { chart } from "../chart.js";
-import { add, button, choice, glyph, h, number, panel, percent, picture, quiet, size, t } from "../kit.js";
+import { add, button, choice, figure, glyph, h, number, panel, percent, picture, quiet, size, t } from "../kit.js";
 import { act, ask, call, channel, fill, newestOnly, say, whileOpen } from "../program.js";
 import { powerButtons, timerForm } from "../timer.js";
 import { history, watchVitals } from "../vitals.js";
@@ -176,9 +176,9 @@ function charts() {
     if (now.gpu) {
       const { temperature, memoryUsed, memoryTotal, watts } = now.gpu;
       const facts = [
-        temperature !== null && `${number(temperature)} °C`,
+        temperature !== null && figure(`${number(temperature)} °C`),
         memoryUsed !== null && (memoryTotal ? `${size(memoryUsed)} / ${size(memoryTotal)}` : size(memoryUsed)),
-        watts !== null && `${number(watts)} W`,
+        watts !== null && figure(`${number(watts)} W`),
       ];
       gpu.show(history.map((r) => [r.gpu?.load ?? 0]), facts.filter(Boolean).join(" · "));
     }

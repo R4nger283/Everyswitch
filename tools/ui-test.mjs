@@ -14,6 +14,7 @@ import { openWindow, wait } from "./window.mjs";
 
 const [exe = "target/debug/everyswitch.exe", pictures, parts] = process.argv.slice(2);
 const faults = [];
+const known = new Set();
 const onWindows = process.platform === "win32";
 const PAGES = ["desk", "display", "power", "optimizer", onWindows && "debloat", "programs", "installed", "startup", "services", "disk", "network", "devices", "system", "console", "history", "settings"].filter(Boolean);
 
@@ -58,6 +59,7 @@ function lookForFaults() {
 
 /** `name` is for the messages; `use` gets the window. */
 async function withWindow(name, options, use) {
+  known.add(name);
   if (parts && !parts.split(",").includes(name)) return;
   const window = await openWindow({ exe: resolve(exe), ...options });
   const check = (what, fine) => void (fine || faults.push(`${name}: ${what}`));
@@ -312,12 +314,13 @@ const debloat = () => withWindow("debloat", { port: 9396, settings: { language: 
   await window.until("the page", () => document.querySelector("#page").dataset.page === "startup");
 });
 
-// Every language, in the smallest window and as it looks on Windows. That one has more on its pages.
+// Every language, in the smallest window and as it looks on Windows. That one has more on its pages. There are more
+// pictures of Arabic, because it is the only one that is written from right to left.
 const all = Object.entries(languages());
-const HALVES = 2;
-const inLanguages = (half) => withWindow(`languages ${half + 1}`, { port: 9397 + half, settings: { language: "en", theme: half ? "light" : "dark", page: "settings" }, pretend: everyText, given: textsOfWindows() }, async (window, { look }) => {
+const SHARES = 3;
+const inLanguages = (share) => withWindow(`languages-${share + 1}`, { port: 9397 + share, settings: { language: "en", theme: share === 1 ? "light" : "dark", page: "settings" }, pretend: everyText, given: textsOfWindows() }, async (window, { look }) => {
   await window.size(940, 600);
-  for (const [code, texts] of all.filter((_, i) => i % HALVES === half)) {
+  for (const [code, texts] of all.filter((_, i) => i % SHARES === share)) {
     await window.go("settings");
     await window.until("the choice", () => document.querySelector("#page select"));
     await window.run((code) => {
@@ -330,12 +333,12 @@ const inLanguages = (half) => withWindow(`languages ${half + 1}`, { port: 9397 +
     for (const page of [...new Set([...PAGES, "debloat"])]) {
       await window.go(page);
       await settled(window, 100);
-      await look(`${code} ${page}`, { picture: page === "desk" || page === "optimizer" });
+      await look(`${code} ${page}`, { picture: page === "desk" || page === "optimizer" || code === "ar" });
       const views = await window.run(() => document.querySelectorAll("#page .tabs [role=tab]").length);
       for (let i = 1; i < views; i++) {
         await window.run((i) => document.querySelectorAll("#page .tabs [role=tab]")[i].click(), i);
         await settled(window, 100);
-        await look(`${code} ${page} ${i + 1}`, { picture: page === "debloat" });
+        await look(`${code} ${page} ${i + 1}`, { picture: page === "debloat" || code === "ar" });
       }
     }
   }
@@ -346,7 +349,8 @@ const everything = () => withWindow("everything", { port: 9395, settings: { lang
 
 const started = Date.now();
 // Few at a time, so that a small computer can keep up.
-await Promise.all([use().then(normal), smallest().then(madeUp).then(debloat), everything(), inLanguages(0), inLanguages(1)]);
+await Promise.all([use().then(normal), smallest().then(madeUp).then(debloat), everything(), ...Array.from({ length: SHARES }, (_, share) => inLanguages(share))]);
+for (const part of parts?.split(",") ?? []) if (!known.has(part)) faults.push(`there is no part "${part}", only ${[...known].join(", ")}`);
 const seconds = Math.round((Date.now() - started) / 1000);
 console.log(faults.length ? `${faults.join("\n")}\n\n${faults.length} faults, ${seconds} s` : `Everything is fine, ${seconds} s`);
 process.exit(faults.length ? 1 : 0);

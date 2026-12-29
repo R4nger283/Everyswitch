@@ -42,6 +42,9 @@ export const t = (text, ...values) => (texts[text] ?? text).replace(/\{(\d)\}/g,
 export const number = (value) => whole.format(value);
 export const percent = (value) => share.format(Math.round(value) / 100);
 
+/** Keeps something like "47 °C" together. In a line that is written from right to left its parts would else change places. */
+export const figure = (text) => (rightToLeft() ? `\u2066${text}\u2069` : text);
+
 /** 1.5 GB. The same rules as in core/src/text.rs. */
 export function size(bytes) {
   const units = ["B", "KB", "MB", "GB", "TB"];
@@ -50,7 +53,7 @@ export function size(bytes) {
     bytes /= 1024;
     unit += 1;
   }
-  return `${(bytes >= 100 || unit <= 1 ? whole : oneDigit).format(bytes)} ${units[unit]}`;
+  return figure(`${(bytes >= 100 || unit <= 1 ? whole : oneDigit).format(bytes)} ${units[unit]}`);
 }
 
 export function duration(seconds) {
@@ -87,6 +90,8 @@ export function h(tag, props = {}, ...children) {
     else if (name === "value" || name === "checked") element[name] = value;
     else element.setAttribute(name, value === true ? "" : value);
   }
+  // A long English name would else lose its beginning between Arabic texts, and not its end.
+  if (rightToLeft() && ["name", "title", "artist"].includes(props.class)) element.dir = "auto";
   add(element, ...children);
   return element;
 }

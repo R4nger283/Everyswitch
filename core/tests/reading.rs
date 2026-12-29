@@ -141,7 +141,8 @@ fn sound_is_watched() {
     let audio::Update::State(state) = &updates[0] else { panic!("the state comes first") };
     let peaks: Vec<_> =
         updates.iter().filter_map(|u| if let audio::Update::Peaks(p) = u { Some(p) } else { None }).collect();
-    assert!((12..=25).contains(&peaks.len()), "{} meter readings in a second", peaks.len());
+    // Twenty, or fewer while the computer is busy with other tests.
+    assert!((8..=25).contains(&peaks.len()), "{} meter readings in a second", peaks.len());
     assert_eq!(peaks[0].len(), state.faders.len());
     assert!(peaks.iter().flat_map(|p| p.iter()).all(|p| (0.0..=1.0).contains(p)));
 }

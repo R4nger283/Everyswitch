@@ -92,6 +92,10 @@ impl Language {
         !matches!(self.code(), "en" | "ar" | "hi" | "ja" | "ko" | "zh-CN" | "zh-TW")
     }
 
+    pub fn is_right_to_left(self) -> bool {
+        self == Language::Arabic
+    }
+
     /// The language of a tag like `de-AT`, `pt_BR.UTF-8` or `zh-Hant-HK`, if we speak it.
     pub fn of_tag(tag: &str) -> Option<Self> {
         let tag = tag.to_lowercase();

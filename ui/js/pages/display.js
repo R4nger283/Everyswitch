@@ -1,6 +1,6 @@
 // Monitors: brightness, contrast, resolution.
 
-import { add, button, choice, h, heading, panel, quiet, slider, t } from "../kit.js";
+import { add, button, choice, figure, h, heading, panel, quiet, slider, t } from "../kit.js";
 import { act, ask, call, fill, newestOnly } from "../program.js";
 
 export function display(root) {
@@ -33,8 +33,8 @@ function monitorPanel(monitor, read) {
   const bySize = [...sizes.values()].sort((a, b) => b[0].width * b[0].height - a[0].width * a[0].height || b[0].width - a[0].width);
   const { current } = monitor;
   const rates = (of) => (sizes.get(of) ?? []).map((mode) => mode.hz).sort((a, b) => b - a);
-  const rate = choice(t("Refresh rate"), rates(key(current)).map((hz) => [hz, `${hz} Hz`]), current.hz);
-  const resolution = choice(t("Resolution"), bySize.map(([mode]) => [key(mode), `${mode.width} × ${mode.height}`]), key(current));
+  const rate = choice(t("Refresh rate"), rates(key(current)).map((hz) => [hz, figure(`${hz} Hz`)]), current.hz);
+  const resolution = choice(t("Resolution"), bySize.map(([mode]) => [key(mode), figure(`${mode.width} × ${mode.height}`)]), key(current));
   const wanted = () => {
     const [width, height] = resolution.value.split("x").map(Number);
     return { width, height, hz: Number(rate.value) };
@@ -43,7 +43,7 @@ function monitorPanel(monitor, read) {
   const changed = () => (use.disabled = resolution.value === key(current) && Number(rate.value) === current.hz);
   resolution.addEventListener("change", () => {
     const possible = rates(resolution.value);
-    rate.show(possible.map((hz) => [hz, `${hz} Hz`]), possible.includes(Number(rate.value)) ? rate.value : possible[0]);
+    rate.show(possible.map((hz) => [hz, figure(`${hz} Hz`)]), possible.includes(Number(rate.value)) ? rate.value : possible[0]);
     changed();
   });
   rate.addEventListener("change", changed);

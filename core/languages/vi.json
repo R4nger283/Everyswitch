@@ -741,7 +741,7 @@
   "{0}. This does not go to the Recycle Bin.": "{0}. Mục này không vào Thùng rác.",
   "{0}. This does not go to the trash.": "{0}. Mục này không vào thùng rác.",
   "{0}. You can get it back from there.": "{0}. Bạn có thể lấy lại từ đó.",
-  "{0}/s": "{0}/giây",
+  "{0}/s": "{0}/s",
   "{0}: off": "{0}: tắt",
   "{0}: on": "{0}: bật",
   "{0}: {1} Hz now, {2} Hz are possible": "{0}: hiện là {1} Hz, có thể đạt {2} Hz",

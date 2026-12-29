@@ -89,6 +89,12 @@ fn decimal(value: f64, digits: usize) -> String {
     if lang::current().has_decimal_comma() { text.replace('.', ",") } else { text }
 }
 
+/// Keeps something like "1.5 GB" together. In a line that is written from right to left its two parts would else change
+/// places.
+fn figure(text: String) -> String {
+    if lang::current().is_right_to_left() { format!("\u{2066}{text}\u{2069}") } else { text }
+}
+
 pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["B", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -98,7 +104,7 @@ pub fn size(bytes: u64) -> String {
         unit += 1;
     }
     let digits = if value >= 100.0 || unit <= 1 { 0 } else { 1 };
-    format!("{} {}", decimal(value, digits), UNITS[unit])
+    figure(format!("{} {}", decimal(value, digits), UNITS[unit]))
 }
 
 pub fn duration(seconds: u64) -> String {
@@ -119,7 +125,7 @@ pub fn duration(seconds: u64) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::lang::Language::Turkish;
+    use crate::lang::Language::{Arabic, Turkish};
     use crate::testing::in_language;
 
     #[test]
@@ -143,6 +149,7 @@ mod tests {
             assert_eq!(size(2048), "2 KB");
             assert_eq!(size(12), "12 B");
         });
+        in_language(Arabic, || assert_eq!(size(1_610_612_736), "\u{2066}1.5 GB\u{2069}"));
         assert_eq!(size(1_610_612_736), "1.5 GB");
     }
 

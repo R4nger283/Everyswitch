@@ -14,7 +14,7 @@ function watch() {
   addEventListener("error", (event) => {
     if (event.message) keep(`${event.message} ${event.filename}:${event.lineno}`);
     // Programs without an icon answer with "not found"; the page shows a sign instead.
-    else if (!event.target.src?.startsWith("icon:")) keep(`did not load: ${event.target.outerHTML}`);
+    else if (!/^(icon:|http:..icon[.]localhost)/.test(event.target.src)) keep(`did not load: ${event.target.outerHTML}`);
   }, true);
   addEventListener("unhandledrejection", ({ reason }) => keep(String(reason?.stack ?? reason?.message ?? reason)));
   addEventListener("securitypolicyviolation", (event) => keep(`not allowed: ${event.violatedDirective} ${event.blockedURI}`));

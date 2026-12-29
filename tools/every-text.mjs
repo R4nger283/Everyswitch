@@ -43,6 +43,14 @@ export function everyText(core, { switches, apps, findings }) {
       return { ...start, system: "windows" };
     },
     read_tweaks: () => switches.map(({ name, detail, options, bloat }, i) => ({ ...about(i % 3 === 0), id: String(i), group: t("Usage data"), name: t(name), description: t(detail), options: options.map(t), bloat })),
+    // As much as it gets, so that the numbers are long.
+    watch_metrics: ({ channel }) => {
+      const metrics = { cpu: 100, memoryUsed: 127.9 * 2 ** 30, memoryTotal: 128 * 2 ** 30, gpu: { load: 100, temperature: 88, memoryUsed: 23.8 * 2 ** 30, memoryTotal: 24 * 2 ** 30, watts: 575 }, download: 88.8 * 2 ** 20, upload: 12.4 * 2 ** 20 };
+      const next = () => channel.onmessage({ metrics, playing: null, schedule: null });
+      next();
+      clearInterval(window.everySecond);
+      window.everySecond = setInterval(next, 1000);
+    },
     read_bloat: () => apps.map((text, i) => ({ id: String(i), name: "Microsoft", description: t(text), icon: null, recommended: true, uninstaller: i ? null : "x" })),
     check_computer: () => findings.details.map((text, i) => ({ name: t(findings.names[i % findings.names.length]), detail: t(text), good: i % 2 === 1, remedy: i % 2 ? null : i % 4 ? { type: "plan", id: "x", name: t("Power plan") } : { type: "page", page: "optimizer" } })),
   };

@@ -741,7 +741,7 @@
   "{0}. This does not go to the Recycle Bin.": "{0}. Ini tidak masuk ke Keranjang Sampah.",
   "{0}. This does not go to the trash.": "{0}. Ini tidak masuk ke tempat sampah.",
   "{0}. You can get it back from there.": "{0}. Anda bisa mengambilnya kembali dari sana.",
-  "{0}/s": "{0}/dtk",
+  "{0}/s": "{0}/s",
   "{0}: off": "{0}: mati",
   "{0}: on": "{0}: nyala",
   "{0}: {1} Hz now, {2} Hz are possible": "{0}: sekarang {1} Hz, bisa {2} Hz",
