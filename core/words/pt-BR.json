@@ -19,8 +19,8 @@
     "lock": "bloquear, bloqueia, travar",
     "signOut": "sair da conta, sair, encerrar sessão, fazer logoff",
     "cancel": "cancelar, cancela",
-    "on": "ativar, ativa, ativado, ligar, liga, abrir, abre, abra, iniciar, inicia, executar",
-    "off": "desativar, desativa, desativado, desligar, desliga, fechar, fecha, feche, encerrar, finalizar, parar",
+    "on": "ativar, ativa, ativado, ligar, liga, abrir, abre, abra, iniciar, inicia, executar, ative, ligue, inicie, execute",
+    "off": "desativar, desativa, desativado, desligar, desliga, fechar, fecha, feche, encerrar, finalizar, parar, desative, desligue, encerre, pare",
     "second": "s, seg, segundo",
     "minute": "min, minuto",
     "hour": "h, hora",
@@ -31,7 +31,7 @@
     "in": "em, daqui a, depois de",
     "am": "da manhã",
     "pm": "da tarde, da noite",
-    "noise": "o, a, os, as, um, uma, de, do, da, dos, das, no, na, para, em, meu, minha, coloca, colocar, põe, por favor, agora, por cento, porcento"
+    "noise": "o, a, os, as, um, uma, de, do, da, dos, das, no, na, para, em, meu, minha, coloca, colocar, põe, por favor, agora, por cento, porcento, coloque, ponha, deixe"
   },
   "more": {
     "Desk": "mixer volume cena principal",

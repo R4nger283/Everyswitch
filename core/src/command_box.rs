@@ -622,19 +622,26 @@ mod tests {
     /// The window shows these as examples and names, so they have to work.
     #[test]
     fn examples_of_every_language() {
+        let mut wrong = Vec::new();
         for &language in Language::ALL {
             in_language(language, || {
-                check(&[&t!("volume 30")], level(MASTER, 0.3));
-                check(&[&t!("brightness 60")], Command::Brightness { percent: 60 });
-                check(&[&t!("shut down in 45 min")], after(PowerAction::ShutDown, 45));
-                check(&[&t!("dark theme off")], Command::Tweak { id: "darkApps".into(), value: 0 });
+                let mut check = |input: &str, expected: Command| {
+                    let found = first(input);
+                    if found.as_ref() != Some(&expected) {
+                        wrong.push(format!("{}: {input} -> {found:?}", language.code()));
+                    }
+                };
+                check(&t!("volume 30"), level(MASTER, 0.3));
+                check(&t!("brightness 60"), Command::Brightness { percent: 60 });
+                check(&t!("shut down in 45 min"), after(PowerAction::ShutDown, 45));
+                check(&t!("dark theme off"), Command::Tweak { id: "darkApps".into(), value: 0 });
                 let all = t!("Volume 30, close Chrome, shut down in 45 min…").replace('…', "");
                 let [volume, close, shut] = all.split([',', '،', '、', '，']).collect::<Vec<_>>()[..] else {
                     panic!("{}: not three examples: {all}", language.code())
                 };
-                check(&[volume], level(MASTER, 0.3));
-                check(&[close], Command::CloseProgram { id: "Google Chrome".into() });
-                check(&[shut], after(PowerAction::ShutDown, 45));
+                check(volume, level(MASTER, 0.3));
+                check(close, Command::CloseProgram { id: "Google Chrome".into() });
+                check(shut, after(PowerAction::ShutDown, 45));
                 for action in [
                     PowerAction::ShutDown,
                     PowerAction::Restart,
@@ -643,13 +650,143 @@ mod tests {
                     PowerAction::Lock,
                     PowerAction::SignOut,
                 ] {
-                    check(&[&action_name(action)], Command::Power { action });
+                    check(&action_name(action), Command::Power { action });
                 }
-                check(&[&t!("Turn off the screen")], Command::ScreenOff);
-                check(&[&t!("Next track")], Command::Media { button: Button::Next });
-                check(&[&t!("Previous track")], Command::Media { button: Button::Previous });
+                check(&t!("Turn off the screen"), Command::ScreenOff);
+                check(&t!("Next track"), Command::Media { button: Button::Next });
+                check(&t!("Previous track"), Command::Media { button: Button::Previous });
             });
         }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
+    }
+
+    /// The way people say it, in the languages that have no test of their own above.
+    #[test]
+    fn requests_in_other_languages() {
+        let mut wrong = Vec::new();
+        for (language, volume, half_an_hour, at_night, close, light) in [
+            (
+                Language::Czech,
+                "nastav hlasitost na 30",
+                "vypni počítač za půl hodiny",
+                "restartuj ve 23:30",
+                "zavři Discord",
+                "vypni tmavý režim",
+            ),
+            (
+                Language::German,
+                "mach die Lautstärke auf 30",
+                "fahr den PC in einer halben Stunde herunter",
+                "um 23:30 Uhr neu starten",
+                "schließ Discord",
+                "Dunkelmodus aus",
+            ),
+            (
+                Language::Spanish,
+                "pon el volumen a 30",
+                "apaga el PC en media hora",
+                "reinicia a las 23:30",
+                "cierra Discord",
+                "desactiva el modo oscuro",
+            ),
+            (
+                Language::French,
+                "mets le volume à 30",
+                "éteins le PC dans une demi-heure",
+                "redémarre à 23h30",
+                "ferme Discord",
+                "désactive le mode sombre",
+            ),
+            (
+                Language::Italian,
+                "metti il volume a 30",
+                "spegni il PC tra mezz'ora",
+                "riavvia alle 23:30",
+                "chiudi Discord",
+                "disattiva la modalità scura",
+            ),
+            (
+                Language::Hungarian,
+                "legyen a hangerő 30",
+                "kapcsold ki a gépet fél óra múlva",
+                "indítsd újra 23:30-kor",
+                "zárd be a Discordot",
+                "kapcsold ki a sötét módot",
+            ),
+            (
+                Language::Dutch,
+                "zet het volume op 30",
+                "sluit de pc af over een half uur",
+                "herstart om 23:30",
+                "sluit Discord",
+                "zet de donkere modus uit",
+            ),
+            (
+                Language::Polish,
+                "ustaw głośność na 30",
+                "wyłącz komputer za pół godziny",
+                "uruchom ponownie o 23:30",
+                "zamknij Discorda",
+                "wyłącz tryb ciemny",
+            ),
+            (
+                Language::Portuguese,
+                "coloque o volume em 30",
+                "desligue o PC em meia hora",
+                "reinicie às 23:30",
+                "feche o Discord",
+                "desative o modo escuro",
+            ),
+            (
+                Language::Romanian,
+                "pune volumul la 30",
+                "închide calculatorul peste o jumătate de oră",
+                "repornește la 23:30",
+                "închide Discord",
+                "oprește modul întunecat",
+            ),
+            (
+                Language::Swedish,
+                "sätt volymen till 30",
+                "stäng av datorn om en halvtimme",
+                "starta om kl. 23:30",
+                "stäng Discord",
+                "stäng av mörkt läge",
+            ),
+            (
+                Language::Russian,
+                "сделай громкость 30",
+                "выключи компьютер через полчаса",
+                "перезагрузи в 23:30",
+                "закрой Discord",
+                "выключи тёмный режим",
+            ),
+            (
+                Language::Ukrainian,
+                "зроби гучність 30",
+                "вимкни комп'ютер через пів години",
+                "перезавантаж о 23:30",
+                "закрий Discord",
+                "вимкни темний режим",
+            ),
+        ] {
+            in_language(language, || {
+                let open_or_closed = Command::Tweak { id: "darkApps".into(), value: 0 };
+                for (input, expected) in [
+                    (volume, level(MASTER, 0.3)),
+                    (half_an_hour, after(PowerAction::ShutDown, 30)),
+                    (at_night, after(PowerAction::Restart, 9 * 60 + 30)),
+                    (close, Command::CloseProgram { id: "Discord".into() }),
+                    (light, open_or_closed),
+                ] {
+                    let found = first(input);
+                    if found.as_ref() != Some(&expected) {
+                        wrong.push(format!("{}: {input} -> {found:?}", language.code()));
+                    }
+                }
+            });
+        }
+        assert!(wrong.is_empty(), "{}", wrong.join("\n"));
     }
 
     #[test]

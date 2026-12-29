@@ -55,12 +55,20 @@ macro_rules! languages {
 }
 
 languages! {
+    Czech "cs" "Čeština",
     German "de" "Deutsch",
     Spanish "es" "Español",
     French "fr" "Français",
     Italian "it" "Italiano",
+    Hungarian "hu" "Magyar",
+    Dutch "nl" "Nederlands",
+    Polish "pl" "Polski",
     Portuguese "pt-BR" "Português (Brasil)",
+    Romanian "ro" "Română",
+    Swedish "sv" "Svenska",
     Turkish "tr" "Türkçe",
+    Russian "ru" "Русский",
+    Ukrainian "uk" "Українська",
 }
 
 impl Language {
