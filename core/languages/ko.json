@@ -509,6 +509,7 @@
   "System drive": "시스템 드라이브",
   "System packages: {0}": "시스템 패키지: {0}",
   "System services too": "시스템 서비스도 표시",
+  "All services on this computer belong to the system": "이 컴퓨터의 서비스는 모두 시스템에 속합니다",
   "System settings": "시스템 설정",
   "System sounds": "시스템 소리",
   "Takes effect after a restart": "다시 시작한 뒤 적용됩니다",

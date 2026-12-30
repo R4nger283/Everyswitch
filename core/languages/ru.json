@@ -509,6 +509,7 @@
   "System drive": "Системный диск",
   "System packages: {0}": "Системные пакеты: {0}",
   "System services too": "Показать и системные службы",
+  "All services on this computer belong to the system": "Все службы на этом компьютере относятся к системе",
   "System settings": "Параметры системы",
   "System sounds": "Системные звуки",
   "Takes effect after a restart": "Подействует после перезагрузки",

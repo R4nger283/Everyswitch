@@ -509,6 +509,7 @@
   "System drive": "Lecteur système",
   "System packages: {0}": "Paquets du système : {0}",
   "System services too": "Services du système aussi",
+  "All services on this computer belong to the system": "Tous les services de cet ordinateur font partie du système",
   "System settings": "Réglages du système",
   "System sounds": "Sons du système",
   "Takes effect after a restart": "Prend effet après un redémarrage",

@@ -509,6 +509,7 @@
   "System drive": "システム ドライブ",
   "System packages: {0}": "システム パッケージ: {0}",
   "System services too": "システム サービスも表示",
+  "All services on this computer belong to the system": "このコンピューターのサービスはすべてシステムのものです",
   "System settings": "システム設定",
   "System sounds": "システムのサウンド",
   "Takes effect after a restart": "再起動後に有効になります",

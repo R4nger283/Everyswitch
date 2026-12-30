@@ -509,6 +509,7 @@
   "System drive": "Systemenhet",
   "System packages: {0}": "Systempaket: {0}",
   "System services too": "Även systemtjänster",
+  "All services on this computer belong to the system": "Alla tjänster på den här datorn hör till systemet",
   "System settings": "Systeminställningar",
   "System sounds": "Systemljud",
   "Takes effect after a restart": "Gäller efter en omstart",

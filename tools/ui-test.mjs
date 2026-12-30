@@ -217,8 +217,14 @@ const normal = () => withWindow("normal", { port: 9393, settings: { language: "e
 function madeUpAnswers() {
   const update = (id, name) => ({ id, name, current: "1.0", available: "1.1" });
   const folder = (name, size, shared) => ({ name, path: `Z:\\${name}`, folder: true, size: size * 2 ** 30, files: 5, shared: shared * 2 ** 30, protected: null });
+  const service = { id: "Some", name: "Some Service", description: "", state: "stopped", pid: 0, startType: "manual", program: null, system: false };
   window.asked = [];
   return {
+    read_services: () => [{ ...service }],
+    change_service({ step }) {
+      service.state = step === "stop" ? "stopped" : "running";
+      return { id: "2", time: Date.now(), title: `Service ${service.state}`, canUndo: true };
+    },
     can_update: () => true,
     find_updates: () => [update("Some.Player", "Some Player"), update("Other.Tool", "Other Tool")],
     install_update({ id }) {
@@ -255,6 +261,15 @@ const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "
   check("tells how much room there will be", (await text(window, "dialog.question p")).includes("Only 5 GB becomes free"));
   await look("sizes question");
   await window.click("Cancel", "dialog.question");
+
+  await window.go("services");
+  // The buttons are new after each change, and the new ones have to work like the first.
+  for (const [button, state] of [["Start", "Running"], ["Stop", "Stopped"], ["Start", "Running"]]) {
+    await window.until(`the button ${button}`, (name) => document.querySelector(`#page .row button[aria-label="${name}"], #page .row button[title="${name}"]`), 5, button);
+    await window.click(button, "#page .row");
+    const shows = await window.until(state, (state) => document.querySelector("#page .row .state").textContent === state, 3, state).catch(() => false);
+    check(`the service shows "${state}" after "${button}"`, shows);
+  }
 });
 
 // The page about bloat is only there on Windows, but it looks the same everywhere.

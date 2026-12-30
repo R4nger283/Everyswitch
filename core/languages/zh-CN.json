@@ -509,6 +509,7 @@
   "System drive": "系统驱动器",
   "System packages: {0}": "系统软件包: {0}",
   "System services too": "同时显示系统服务",
+  "All services on this computer belong to the system": "这台电脑上的所有服务都属于系统",
   "System settings": "系统设置",
   "System sounds": "系统声音",
   "Takes effect after a restart": "重启后生效",

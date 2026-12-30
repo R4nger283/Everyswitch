@@ -509,6 +509,7 @@
   "System drive": "系統磁碟機",
   "System packages: {0}": "系統套件: {0}",
   "System services too": "也顯示系統服務",
+  "All services on this computer belong to the system": "這台電腦上的所有服務都屬於系統",
   "System settings": "系統設定",
   "System sounds": "系統音效",
   "Takes effect after a restart": "重新啟動後生效",

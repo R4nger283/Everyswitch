@@ -509,6 +509,7 @@
   "System drive": "Unidad del sistema",
   "System packages: {0}": "Paquetes del sistema: {0}",
   "System services too": "También los servicios del sistema",
+  "All services on this computer belong to the system": "Todos los servicios de este equipo son del sistema",
   "System settings": "Configuración del sistema",
   "System sounds": "Sonidos del sistema",
   "Takes effect after a restart": "Se aplica después de reiniciar",

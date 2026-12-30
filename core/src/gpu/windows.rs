@@ -80,7 +80,8 @@ impl Counters {
             name: self.name.clone(),
             load: sum(self.load)?.round().clamp(0.0, 100.0) as u32,
             temperature: None,
-            memory_used: sum(self.memory).map(|bytes| bytes as u64),
+            // A card without memory of its own always says 0.
+            memory_used: sum(self.memory).filter(|bytes| *bytes > 0.0).map(|bytes| bytes as u64),
             memory_total: None,
             watts: None,
         })

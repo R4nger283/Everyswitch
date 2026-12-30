@@ -509,6 +509,7 @@
   "System drive": "Rendszermeghajtó",
   "System packages: {0}": "Rendszercsomagok: {0}",
   "System services too": "Rendszerszolgáltatások is",
+  "All services on this computer belong to the system": "Ezen a gépen minden szolgáltatás a rendszerhez tartozik",
   "System settings": "Rendszerbeállítások",
   "System sounds": "Rendszerhangok",
   "Takes effect after a restart": "Újraindítás után lép életbe",

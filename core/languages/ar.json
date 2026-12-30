@@ -509,6 +509,7 @@
   "System drive": "قرص النظام",
   "System packages: {0}": "حزم النظام: {0}",
   "System services too": "خدمات النظام أيضًا",
+  "All services on this computer belong to the system": "كل الخدمات على هذا الكمبيوتر تابعة للنظام",
   "System settings": "إعدادات النظام",
   "System sounds": "أصوات النظام",
   "Takes effect after a restart": "يسري بعد إعادة التشغيل",

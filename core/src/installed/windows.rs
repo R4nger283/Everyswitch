@@ -286,6 +286,10 @@ fn winget() -> PathBuf {
     win::folder(&FOLDERID_LocalAppData).join(r"Microsoft\WindowsApps\winget.exe")
 }
 
+/// Where winget found the updates, by their id. Without this it asks everywhere, and one source out of order is enough
+/// for it to give up.
+static SOURCES: LazyLock<Mutex<HashMap<String, String>>> = LazyLock::new(Mutex::default);
+
 /// Whether there is somebody to ask for updates.
 pub fn can_update() -> bool {
     // It is an alias of a Store app, not a regular file.
@@ -295,7 +299,8 @@ pub fn can_update() -> bool {
 pub fn find_updates(cancel: &AtomicBool) -> Result<Vec<Update>> {
     const NOTHING_TO_UPDATE: i32 = 0x8A15_002Bu32 as i32;
     let (code, output) = run_winget(&["upgrade", "--accept-source-agreements"], cancel)?;
-    let updates = parse_updates(&output);
+    let (updates, sources) = parse_updates(&output);
+    *SOURCES.lock().unwrap_or_else(PoisonError::into_inner) = sources;
     if updates.is_empty() && code != 0 && code != NOTHING_TO_UPDATE {
         return Err(Error::with_code(code, t!("Could not get the list of updates: {0}", last_line(&output))));
     }
@@ -303,8 +308,10 @@ pub fn find_updates(cancel: &AtomicBool) -> Result<Vec<Update>> {
 }
 
 pub fn update(id: &str, cancel: &AtomicBool) -> Result<()> {
-    let arguments =
-        ["upgrade", "--id", id, "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"];
+    let mut arguments =
+        vec!["upgrade", "--id", id, "--exact", "--silent", "--accept-source-agreements", "--accept-package-agreements"];
+    let source = SOURCES.lock().unwrap_or_else(PoisonError::into_inner).get(id).cloned();
+    arguments.extend(source.iter().flat_map(|source| ["--source", source.as_str()]));
     let (code, output) = run_winget(&arguments, cancel)?;
     if code == 0 { Ok(()) } else { Err(Error::with_code(code, last_line(&output))) }
 }
@@ -337,15 +344,16 @@ fn places(line: &str) -> Vec<char> {
 
 const FILLER: char = '\0';
 
-/// winget prints a table. Where the columns begin is read from the heading, which works in every language.
-fn parse_updates(output: &str) -> Vec<Update> {
+/// winget prints a table. Where the columns begin is read from the heading, which works in every language. The second
+/// part of the answer is the source of each update.
+fn parse_updates(output: &str) -> (Vec<Update>, HashMap<String, String>) {
     let lines: Vec<Vec<char>> = lines(output).map(places).collect();
     let is_rule = |line: &Vec<char>| line.len() >= 20 && line.iter().all(|c| *c == '-');
-    let Some(rule) = lines.iter().position(is_rule).filter(|rule| *rule > 0) else { return Vec::new() };
+    let Some(rule) = lines.iter().position(is_rule).filter(|rule| *rule > 0) else { return Default::default() };
     let heading = &lines[rule - 1];
     let starts_word = |&i: &usize| heading[i] != ' ' && (i == 0 || heading[i - 1] == ' ');
     let columns: Vec<usize> = (0..heading.len()).filter(starts_word).collect();
-    let [name, id, current, available, rest @ ..] = columns.as_slice() else { return Vec::new() };
+    let [name, id, current, available, rest @ ..] = columns.as_slice() else { return Default::default() };
     let text = |line: &[char], from: usize, to: usize| {
         line[from..to].iter().filter(|c| **c != FILLER).collect::<String>().trim().to_owned()
     };
@@ -353,16 +361,23 @@ fn parse_updates(output: &str) -> Vec<Update> {
         // The table ends where the columns no longer fit.
         line.len() > *available && [id, current, available].iter().all(|start| line[**start - 1] == ' ')
     });
-    rows.map(|line| Update {
-        icon: None,
-        id: text(line, *id, *current),
-        name: text(line, *name, *id),
-        current: text(line, *current, *available),
-        available: text(line, *available, rest.first().map_or(line.len(), |end| line.len().min(*end))),
-    })
+    let read = |line: &Vec<char>| {
+        let end = rest.first().map_or(line.len(), |end| line.len().min(*end));
+        let update = Update {
+            icon: None,
+            id: text(line, *id, *current),
+            name: text(line, *name, *id),
+            current: text(line, *current, *available),
+            available: text(line, *available, end),
+        };
+        (update, text(line, end, line.len()))
+    };
     // A cut-off id can't be used to update anything.
-    .filter(|update| !update.id.is_empty() && !update.id.contains([' ', '…']))
-    .collect()
+    let is_whole = |(update, _): &(Update, String)| !update.id.is_empty() && !update.id.contains([' ', '…']);
+    let found: Vec<_> = rows.map(read).filter(is_whole).collect();
+    let is_name = |(_, source): &&(Update, String)| !source.is_empty() && !source.contains(' ');
+    let sources = found.iter().filter(is_name).map(|(update, source)| (update.id.clone(), source.clone())).collect();
+    (found.into_iter().map(|(update, _)| update).collect(), sources)
 }
 
 #[cfg(test)]
@@ -398,12 +413,14 @@ mod tests {
                       原神 Genshin      Example.Genshin    5.1       5.2       winget\r\n\
                       VLC               VideoLAN.VLC       3.0.21    3.0.23    winget\r\n\
                       2 upgrades available.\r\n";
-        let updates = parse_updates(output);
+        let (updates, sources) = parse_updates(output);
+        assert_eq!(sources.get("Example.Genshin").map(String::as_str), Some("winget"));
+        assert_eq!(sources.len(), 3);
         let ids: Vec<&str> = updates.iter().map(|u| u.id.as_str()).collect();
         assert_eq!(ids, ["Git.Git", "Example.Genshin", "VideoLAN.VLC"]);
         assert_eq!(updates[1].name, "原神 Genshin");
         assert_eq!((updates[0].current.as_str(), updates[0].available.as_str()), ("2.51.0", "2.52.0"));
-        assert!(parse_updates("No installed package found.").is_empty());
+        assert!(parse_updates("No installed package found.").0.is_empty());
         assert_eq!(last_line("- \r\nNo package found.\r\n\r\n"), "No package found.");
     }
 }

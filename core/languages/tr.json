@@ -509,6 +509,7 @@
   "System drive": "Sistem diski",
   "System packages: {0}": "Sistem paketleri: {0}",
   "System services too": "Sistem servisleri de",
+  "All services on this computer belong to the system": "Bu bilgisayardaki bütün servisler sisteme ait",
   "System settings": "Sistem ayarları",
   "System sounds": "Sistem sesleri",
   "Takes effect after a restart": "Bilgisayar yeniden başlayınca etkili olur",

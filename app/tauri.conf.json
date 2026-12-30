@@ -31,6 +31,11 @@
     "windows": {
       "nsis": {
         "installMode": "currentUser",
+        "installerIcon": "icons/icon.ico",
+        "uninstallerIcon": "icons/icon.ico",
+        "sidebarImage": "installer/side.bmp",
+        "headerImage": "installer/top.bmp",
+        "uninstallerHeaderImage": "installer/top.bmp",
         "languages": [
           "English", "Indonesian", "Czech", "German", "Spanish", "French", "Italian", "Hungarian",
           "Dutch", "Polish", "PortugueseBR", "Romanian", "Swedish", "Vietnamese", "Turkish", "Greek",

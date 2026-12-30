@@ -1,5 +1,5 @@
-// Draws the icon, the cover of the README and the picture that is shown when somebody shares the website, all with
-// the shapes of the website (docs/shapes.js):
+// Draws the icon, the cover of the README, the picture that is shown when somebody shares the website and the two of
+// the setup, all with the shapes of the website (docs/shapes.js):
 //   node tools/drawings.mjs [sheet.png]
 // The sheet shows all sizes of the icon next to each other.
 
@@ -139,8 +139,24 @@ function ico(sizes) {
   return Buffer.concat([head, ...files]);
 }
 
-/** A wall with the switch and the name on it. `switchAt` and `nameAt` are middles, `letters` is the size of the font. */
-function banner(w, h, { unit, switchAt, letters, nameAt }) {
+/** As the setup wants its pictures. */
+function bmp(wide, high, data) {
+  const row = Math.ceil((wide * 3) / 4) * 4;
+  const out = Buffer.alloc(54 + row * high);
+  out.write('BM', 0, 'latin1');
+  for (const [at, value] of [[2, out.length], [10, 54], [14, 40], [18, wide], [22, high], [34, row * high]]) out.writeUInt32LE(value, at);
+  out.writeUInt16LE(1, 26);
+  out.writeUInt16LE(24, 28);
+  // From the bottom to the top, and blue comes first.
+  for (let i = 0; i < wide * high; i += 1) for (let k = 0; k < 3; k += 1) out[54 + (high - 1 - Math.floor(i / wide)) * row + (i % wide) * 3 + k] = data[i * 4 + 2 - k];
+  return out;
+}
+
+/**
+ * A wall with the switch and, if there is a `nameAt`, the name on it. `switchAt` and `nameAt` are middles, `letters` is
+ * the size of the font. A small picture needs a `wallSize` below 1 to have more than two or three triangles.
+ */
+function banner(w, h, { unit, switchAt, letters, nameAt, wallSize = 1, save = png }) {
   const finer = 4;
   const [wide, high] = [w * finer, h * finer];
   const big = new Uint8Array(wide * high * 3);
@@ -162,14 +178,14 @@ function banner(w, h, { unit, switchAt, letters, nameAt }) {
       });
     }
   };
-  for (const { points, rgb } of wall(w, h)) fill([points], rgb);
+  for (const { points, rgb } of wall(w / wallSize, h / wallSize)) fill([points.map((p) => p.map((v) => v * wallSize))], rgb);
   const triangles = flatten(toggle(1), { turn: 0.42, lift: 0.42, size: unit, at: switchAt });
   fill(triangles.map(({ points }) => points.map(([x, y]) => [x + unit * 0.16, y + unit * 0.22])), [6, 26, 30], 0.36);
   for (const { points, rgb } of triangles) fill([points], rgb);
   // The letters are outlines of Inter (weight 760), a thousand units to the size of the font.
   const name = readFileSync(new URL('title-outlines.txt', import.meta.url), 'utf8').split(';').map((outline) => outline.split(' ').map((p) => p.split(',').map(Number)));
   const [left, right] = [Math.min, Math.max].map((edge) => edge(...name.flat().map((p) => p[0])));
-  fill(name.map((outline) => outline.map(([x, y]) => [nameAt[0] + ((x - (left + right) / 2) * letters) / 1000, nameAt[1] - ((y - 364) * letters) / 1000])), [0xfb, 0xf3, 0xe6]);
+  if (nameAt) fill(name.map((outline) => outline.map(([x, y]) => [nameAt[0] + ((x - (left + right) / 2) * letters) / 1000, nameAt[1] - ((y - 364) * letters) / 1000])), [0xfb, 0xf3, 0xe6]);
   const out = new Uint8Array(w * h * 4).fill(255);
   for (let i = 0; i < w * h; i += 1) {
     for (let k = 0; k < 3; k += 1) {
@@ -178,7 +194,7 @@ function banner(w, h, { unit, switchAt, letters, nameAt }) {
       out[i * 4 + k] = Math.round(sum / finer ** 2);
     }
   }
-  return png(w, h, out);
+  return save(w, h, out);
 }
 
 const SIZES = [16, 20, 24, 32, 40, 48, 64, 128, 256];
@@ -194,6 +210,8 @@ write('app/icons/icon.ico', ico(SIZES));
 for (const [name, size] of [['32x32', 32], ['64x64', 64], ['128x128', 128], ['128x128@2x', 256], ['icon', 512]]) write(`app/icons/${name}.png`, file(size));
 write('images/cover.png', banner(1600, 480, { unit: 134, switchAt: [330, 236], letters: 158, nameAt: [1070, 240] }));
 write('docs/img/share.png', banner(1280, 640, { unit: 122, switchAt: [630, 232], letters: 148, nameAt: [640, 508] }));
+write('app/installer/side.bmp', banner(164, 314, { unit: 34, switchAt: [80, 122], letters: 24, nameAt: [82, 216], wallSize: 0.4, save: bmp }));
+write('app/installer/top.bmp', banner(150, 57, { unit: 14, switchAt: [74, 27], wallSize: 0.3, save: bmp }));
 
 if (process.argv[2]) {
   const [wide, high] = [SIZES.reduce((sum, size) => sum + size + 12, 12), 560];
