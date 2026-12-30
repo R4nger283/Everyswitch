@@ -12,17 +12,17 @@ Windows will probably warn you about an "unknown publisher". Getting rid of that
 
 ### [Download for Linux (.deb)](../../releases/latest/download/Everyswitch-amd64.deb)
 
-The Linux version is new, so treat it as a trial. It's for Ubuntu 22.04 or newer and Debian 12 or newer. It has been tried on Ubuntu 24.04 with GNOME and on Ubuntu 26.04 with KDE Plasma, both in a virtual machine, but not on a real Linux computer yet.
+The Linux version is new, so treat it as a trial. It's for Ubuntu 22.04 or newer and Debian 12 or newer. It has been tried on Ubuntu 24.04 with GNOME and on Ubuntu 26.04 with KDE Plasma, both in a virtual machine, but not on a real Linux computer yet. The page with the system settings only knows GNOME, KDE Plasma and Cinnamon.
 
 ### Just type it
 
-Press Ctrl+K and write what you want. "volume 30", "close chrome", "shut down in 45 min" and "dark theme off" all work. It also understands the language you use the program in. In Turkish that would be "ses 30", in German "in 45 Minuten herunterfahren". In the settings you can turn on Ctrl+Alt+K, which opens this box from any program.
+Press Ctrl+K and write what you want. "volume 30", "close chrome", "shut down in 45 min" and "dark theme off" all work. It also understands the language you use the program in. In Turkish that would be "ses 30", in German "in 45 Minuten herunterfahren". In the settings you can turn on Ctrl+Alt+K, which opens this box from any program. You can pick more keys there, for example to mute your microphone during a game.
 
 ![Typing "shut down in 45 min" into the command box](images/command-box.webp)
 
 ### What's in it
 
-It opens on a mixing desk. Every program that makes sound has its own fader, there's one for the brightness of your screen, and below them you see how busy the computer is. If you have a setup you like, say for gaming, save it as a scene and bring it back with one click.
+It opens on a mixing desk. Every program that makes sound has its own fader, there's one for the brightness of your screen, and below them you see how busy the computer is. If you have a setup you like, say for gaming, save it as a scene and bring it back with one click. A scene can also come by itself, while a game is running or every night at 11. When that's over, everything goes back to how it was.
 
 The other pages:
 
@@ -47,7 +47,7 @@ This page measures a few things and tells you what it found. Maybe your monitor 
 
 ### Debloat
 
-This one is only there on Windows. It lists the apps that came with your computer and ticks the ones hardly anybody misses. You decide which ones go. On the second tab you can turn off ads, suggestions and tracking, one by one or all at once.
+This one is only there on Windows. It lists the apps that came with your computer and ticks the ones hardly anybody misses. You decide which ones go. On the second tab you can turn off ads, suggestions and tracking, one by one or all at once. It can make a Windows restore point before it starts.
 
 If you want an app back, the History page can bring it back, as long as Microsoft still offers it. What you had saved in the app is gone, though.
 
@@ -63,13 +63,13 @@ Everyswitch runs with your normal rights. Changes that need an administrator hav
 
 ### Going online
 
-There's no account and nothing about you is collected. The Network page pings your router and 1.1.1.1 while it's open. When you look for updates, Everyswitch asks the package manager of your system, which is winget on Windows. The window itself is drawn by Microsoft's WebView2 there, and that may contact Microsoft on its own.
+There's no account and nothing about you is collected. Once a day Everyswitch asks GitHub whether there's a newer version. It installs one only when you press the button, and you can turn the asking off in the settings. The Network page pings your router and 1.1.1.1 while it's open. When you look for updates, Everyswitch asks the package manager of your system, which is winget on Windows. The window itself is drawn by Microsoft's WebView2 there, and that may contact Microsoft on its own.
 
 ### What doesn't work yet
 
 Brightness and contrast only work on monitors that programs can talk to (DDC/CI). On Windows, the built-in screen of a laptop doesn't work yet.
 
-This is the first version, so something will break. When it does, [tell me here](../../issues).
+Everyswitch is still new, so something will break. When it does, [tell me here](../../issues).
 
 ### Supported languages
 
