@@ -1104,14 +1104,15 @@ static CONSOLE: Mutex<Option<console::Running>> = Mutex::new(None);
 #[tauri::command]
 async fn run_console(command: String, channel: Channel<console::Line>) -> Result<()> {
     background(move || {
-        let running = console::run(&command, move |line| {
+        // Held until the command is noted down: a short one may end before that.
+        let mut slot = lock(&CONSOLE);
+        *slot = Some(console::run(&command, move |line| {
             if matches!(line, console::Line::End(_)) {
                 // What the command has opened may live on, so there is nothing left to stop.
                 *lock(&CONSOLE) = None;
             }
             let _ = channel.send(line);
-        })?;
-        *lock(&CONSOLE) = Some(running);
+        })?);
         Ok(())
     })
     .await
