@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Il s'arrête où il en est et n'utilise plus le processeur jusqu'à ce que vous le réveilliez",
   "It stops working until you turn it on again here.": "Il ne fonctionnera plus jusqu'à ce que vous le réactiviez ici.",
   "Its own uninstaller opens and asks you what to do.": "Son propre programme de désinstallation s'ouvre et vous demande quoi faire.",
+  "The uninstaller of {0} is open": "Programme de désinstallation ouvert : {0}",
   "Keep it": "Garder",
   "Keep running in the tray": "Rester dans la zone de notification",
   "Keep the computer awake": "Garder l'ordinateur éveillé",

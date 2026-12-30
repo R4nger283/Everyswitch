@@ -1,7 +1,7 @@
 // What comes with Windows and nobody asked for: apps, ads and tracking.
 
 import { add, button, h, heading, number, panel, picture, quiet, rows, t, tabs } from "../kit.js";
-import { act, ask, call, fill, say } from "../program.js";
+import { act, ask, call, fill, say, whenGone } from "../program.js";
 import { tweakRow } from "./system.js";
 
 export function debloat(root) {
@@ -52,8 +52,16 @@ function apps(place) {
       lines = list.map(({ id, name, description, icon, recommended, uninstaller }) => {
         const about = [picture(icon), h("span", { class: "about" }, h("span", { class: "name" }, name), h("span", { class: "detail" }, description))];
         if (uninstaller) {
-          const ask = button(t("Remove"), () => act(call("uninstall", { id: uninstaller }), t("Its own uninstaller opens and asks you what to do.")));
-          return { element: h("div", { class: "row" }, h("span", { class: "no-box" }), about, h("span", { class: "controls" }, ask)) };
+          const controls = h("span", { class: "controls" });
+          const element = h("div", { class: "row" }, h("span", { class: "no-box" }), about, controls);
+          const gone = () => {
+            controls.replaceChildren(h("span", { class: "state" }, t("Removed")));
+            say(t("Finished removing: {0}", name));
+          };
+          add(controls, button(t("Remove"), async () => {
+            if (await act(call("uninstall", { id: uninstaller }), t("The uninstaller of {0} is open", name))) whenGone(uninstaller, element, gone);
+          }));
+          return { element };
         }
         const box = h("input", { type: "checkbox", checked: recommended, onchange: count });
         const state = h("span", { class: "state" });

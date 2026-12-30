@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "यह जहाँ है वहीं रुक जाता है और जगाने तक प्रोसेसर का उपयोग नहीं करता",
   "It stops working until you turn it on again here.": "यहाँ फिर चालू करने तक यह काम नहीं करेगा।",
   "Its own uninstaller opens and asks you what to do.": "इसका अपना अनइंस्टॉलर खुलता है और पूछता है कि क्या करना है।",
+  "The uninstaller of {0} is open": "अनइंस्टॉलर खुला है: {0}",
   "Keep it": "इसे रखें",
   "Keep running in the tray": "ट्रे में चलता रहे",
   "Keep the computer awake": "कंप्यूटर को जगाए रखें",

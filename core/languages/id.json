@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Berhenti di tempatnya dan tidak memakai prosesor sampai Anda membangunkannya",
   "It stops working until you turn it on again here.": "Berhenti bekerja sampai Anda menyalakannya lagi di sini.",
   "Its own uninstaller opens and asks you what to do.": "Pencopot pemasangannya sendiri terbuka dan menanyakan apa yang harus dilakukan.",
+  "The uninstaller of {0} is open": "Pencopot pemasangan terbuka: {0}",
   "Keep it": "Pertahankan",
   "Keep running in the tray": "Tetap berjalan di baki sistem",
   "Keep the computer awake": "Jaga komputer tetap terjaga",

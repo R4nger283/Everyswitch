@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "يتوقف حيث هو ولا يستخدم المعالج حتى توقظه",
   "It stops working until you turn it on again here.": "يتوقف عن العمل حتى تشغّله من جديد هنا.",
   "Its own uninstaller opens and asks you what to do.": "تُفتح أداة الإزالة الخاصة به وتسألك عمّا ينبغي فعله.",
+  "The uninstaller of {0} is open": "أداة الإزالة مفتوحة: {0}",
   "Keep it": "الاحتفاظ",
   "Keep running in the tray": "الاستمرار في العمل في علبة النظام",
   "Keep the computer awake": "إبقاء الكمبيوتر مستيقظًا",

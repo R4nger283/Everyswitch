@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Se oprește unde este și nu folosește procesorul până nu îl treziți",
   "It stops working until you turn it on again here.": "Nu mai funcționează până nu îl porniți din nou aici.",
   "Its own uninstaller opens and asks you what to do.": "Se deschide propriul program de dezinstalare și vă întreabă ce să facă.",
+  "The uninstaller of {0} is open": "Programul de dezinstalare este deschis: {0}",
   "Keep it": "Păstrează",
   "Keep running in the tray": "Rulează în continuare în zona de notificare",
   "Keep the computer awake": "Ține computerul treaz",

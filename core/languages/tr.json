@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Olduğu yerde durur, sen uyandırana kadar işlemci kullanmaz",
   "It stops working until you turn it on again here.": "Buradan yeniden açana kadar çalışmaz.",
   "Its own uninstaller opens and asks you what to do.": "Programın kendi kaldırma penceresi açılır ve sana sorar.",
+  "The uninstaller of {0} is open": "Kaldırma penceresi açık: {0}",
   "Keep it": "Böyle kalsın",
   "Keep running in the tray": "Tepside çalışmaya devam et",
   "Keep the computer awake": "Bilgisayar uyumasın",

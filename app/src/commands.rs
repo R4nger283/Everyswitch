@@ -97,6 +97,8 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         goes_with,
         uninstall,
         #[cfg(windows)]
+        is_installed,
+        #[cfg(windows)]
         open_folder,
         can_update,
         find_updates,
@@ -715,6 +717,12 @@ async fn goes_with(id: String) -> Result<Vec<String>> {
 #[tauri::command]
 async fn uninstall(id: String) -> Result<()> {
     background(move || installed::uninstall(&id)).await
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn is_installed(id: String) -> Result<bool> {
+    background(move || Ok(installed::is_installed(&id))).await
 }
 
 /// Linux spreads a program over many folders.

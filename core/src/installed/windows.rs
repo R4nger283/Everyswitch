@@ -250,6 +250,11 @@ pub fn uninstall(id: &str) -> Result<()> {
     })
 }
 
+/// Whether a classic program is still in the list. Its uninstaller doesn't tell when it is done.
+pub fn is_installed(id: &str) -> bool {
+    classic_programs().iter().any(|program| program.id == id)
+}
+
 /// The program file and the rest of an uninstall command.
 fn split_command(command: &str) -> (String, String) {
     let command = win::expand(command);

@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Het stopt waar het is en gebruikt geen processor tot je het wekt",
   "It stops working until you turn it on again here.": "Het werkt niet meer tot je het hier weer aanzet.",
   "Its own uninstaller opens and asks you what to do.": "Het eigen verwijderprogramma opent en vraagt je wat er moet gebeuren.",
+  "The uninstaller of {0} is open": "Het verwijderprogramma is open: {0}",
   "Keep it": "Behouden",
   "Keep running in the tray": "In het systeemvak blijven draaien",
   "Keep the computer awake": "De computer wakker houden",

@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Det stannar där det är och använder ingen processor förrän du väcker det",
   "It stops working until you turn it on again here.": "Det slutar fungera tills du slår på det igen här.",
   "Its own uninstaller opens and asks you what to do.": "Dess eget avinstallationsprogram öppnas och frågar dig vad som ska göras.",
+  "The uninstaller of {0} is open": "Avinstallationsprogrammet är öppet: {0}",
   "Keep it": "Behåll",
   "Keep running in the tray": "Fortsätt köra i meddelandefältet",
   "Keep the computer awake": "Håll datorn vaken",

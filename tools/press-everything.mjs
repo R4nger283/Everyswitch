@@ -6,7 +6,7 @@ import { join } from "node:path";
 
 /** Runs before the scripts of the page. A command that is not known as harmless here is never passed on. */
 export function standIn(core) {
-  const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks check_computer read_bloat read_input read_system_pages goes_with refresh_suggestions suggest";
+  const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed is_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks check_computer read_bloat read_input read_system_pages goes_with refresh_suggestions suggest";
   const LINES = "set_autostart undo choose_audio_device keep_mode choose_plan set_timeout restart_to_firmware end_program end_process block_internet set_startup change_service set_service_start set_dns set_device set_tweak set_input remove_bloat turn_off_bloat";
   const [reading, lines] = [READING, LINES].map((names) => names.split(" "));
   window.harmless = reading;
@@ -44,6 +44,7 @@ export function standIn(core) {
       return state.plans.length ? state : { ...state, plans: ["One", "Two"].map((name, i) => ({ id: name, name, active: i === 1 })) };
     },
     read_installed: orElse("read_installed", [{ id: "x", name: "A program", publisher: "Somebody", version: "1", size: 5e6, installed: "2026-01-02", icon: null, folder: "Z:\\", origin: null, ownUninstaller: false }]),
+    is_installed: () => false,
     goes_with: () => ["one-more"],
     read_startup: orElse("read_startup", ["userFolder", "commonFolder"].map((source) => ({ source, id: source, name: source, command: "x", program: null, enabled: true, needsAdmin: false }))),
     read_services: orElse("read_services", ["running", "stopped"].map((state) => ({ id: state, name: `A ${state} one`, description: "", state, pid: 0, startType: "manual", program: null, system: false })), (list) => list.some(({ system }) => !system)),

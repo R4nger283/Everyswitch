@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Останавливается на месте и не нагружает процессор, пока вы её не разбудите",
   "It stops working until you turn it on again here.": "Не будет работать, пока вы снова не включите это здесь.",
   "Its own uninstaller opens and asks you what to do.": "Откроется её собственная программа удаления и спросит, что делать.",
+  "The uninstaller of {0} is open": "Программа удаления открыта: {0}",
   "Keep it": "Оставить",
   "Keep running in the tray": "Продолжать работу в области уведомлений",
   "Keep the computer awake": "Не давать компьютеру уснуть",

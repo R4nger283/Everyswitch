@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "它會停在原處，在你喚醒之前不使用處理器",
   "It stops working until you turn it on again here.": "在你重新開啟之前，它無法運作。",
   "Its own uninstaller opens and asks you what to do.": "它自己的解除安裝程式會開啟，並詢問你要怎麼做。",
+  "The uninstaller of {0} is open": "解除安裝程式已開啟: {0}",
   "Keep it": "保留",
   "Keep running in the tray": "在系統匣中繼續執行",
   "Keep the computer awake": "讓電腦保持喚醒",

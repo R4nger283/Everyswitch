@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "その場で止まり、再開するまでプロセッサを使いません",
   "It stops working until you turn it on again here.": "ここでもう一度オンにするまで動作しません。",
   "Its own uninstaller opens and asks you what to do.": "専用のアンインストーラーが開き、どうするかを尋ねます。",
+  "The uninstaller of {0} is open": "アンインストーラーが開いています: {0}",
   "Keep it": "このままにする",
   "Keep running in the tray": "通知領域で実行を続ける",
   "Keep the computer awake": "コンピューターをスリープさせない",

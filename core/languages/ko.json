@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "그 자리에서 멈추며 다시 깨울 때까지 프로세서를 쓰지 않습니다",
   "It stops working until you turn it on again here.": "여기서 다시 켤 때까지 작동하지 않습니다.",
   "Its own uninstaller opens and asks you what to do.": "자체 제거 프로그램이 열려 무엇을 할지 묻습니다.",
+  "The uninstaller of {0} is open": "제거 프로그램이 열려 있습니다: {0}",
   "Keep it": "유지",
   "Keep running in the tray": "트레이에서 계속 실행",
   "Keep the computer awake": "컴퓨터를 깨어 있게 유지",

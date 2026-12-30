@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "它会停在原处，在你唤醒之前不占用处理器",
   "It stops working until you turn it on again here.": "在你重新打开之前，它无法工作。",
   "Its own uninstaller opens and asks you what to do.": "它自己的卸载程序会打开，并询问你要怎么做。",
+  "The uninstaller of {0} is open": "卸载程序已打开: {0}",
   "Keep it": "保留",
   "Keep running in the tray": "在托盘中继续运行",
   "Keep the computer awake": "保持电脑唤醒",

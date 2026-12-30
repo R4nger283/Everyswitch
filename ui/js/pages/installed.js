@@ -1,7 +1,7 @@
 // Installed programs: opening, removing and updating them.
 
 import { add, button, day, figure, filter, fold, glyph, h, heading, linux, number, picture, quiet, row, rows, searchBox, size, t, tabs } from "../kit.js";
-import { act, ask, call, fill } from "../program.js";
+import { act, ask, call, fill, say, whenGone } from "../program.js";
 
 export function installed(root) {
   const place = h("div", { class: "stack" });
@@ -57,7 +57,7 @@ function programs(place, show) {
           { icon: picture(program.icon), name: program.name, detail: facts },
           h("span", { class: "figure" }, program.size ? size(program.size) : ""),
           program.folder && button("", () => act(call("open_folder", { path: program.folder })), { sign: "folder", title: t("Open its folder"), kind: "round" }),
-          button(t("Remove"), () => remove(program, read)),
+          button(t("Remove"), () => remove(program, element, read)),
         );
         element.words = fold(`${program.name} ${program.publisher}`);
         return element;
@@ -72,13 +72,20 @@ function programs(place, show) {
 /** From 2026-12-28 to the way the user writes it. */
 const when = (date) => `${day(`${date}T12:00`)} ${date.slice(0, 4)}`;
 
-async function remove(program, read) {
+async function remove(program, element, read) {
   const others = await act(call("goes_with", { id: program.id }));
   if (!others) return;
   const text = program.ownUninstaller ? t("Its own uninstaller opens and asks you what to do.") : linux ? t("It is removed right away. What it saved in your home folder stays.") : t("It is removed right away, together with its data.");
   const more = others.length ? ` ${t("These go with it: {0}.", others.join(", "))}` : "";
   if (!(await ask(t("Remove {0}?", program.name), text + more, t("Remove"), { danger: true }))) return;
-  if (await act(call("uninstall", { id: program.id }), t("Finished removing: {0}", program.name))) read();
+  const done = t("Finished removing: {0}", program.name);
+  const answer = await act(call("uninstall", { id: program.id }), program.ownUninstaller ? t("The uninstaller of {0} is open", program.name) : done);
+  if (!answer) return;
+  if (!program.ownUninstaller) return read();
+  whenGone(program.id, element, () => {
+    say(done);
+    read();
+  });
 }
 
 const ALL_PACKAGES = "apt:*";

@@ -218,8 +218,13 @@ function madeUpAnswers() {
   const update = (id, name) => ({ id, name, current: "1.0", available: "1.1" });
   const folder = (name, size, shared) => ({ name, path: `Z:\\${name}`, folder: true, size: size * 2 ** 30, files: 5, shared: shared * 2 ** 30, protected: null });
   const service = { id: "Some", name: "Some Service", description: "", state: "stopped", pid: 0, startType: "manual", program: null, system: false };
+  const program = { id: "Old", name: "Old Program", publisher: "", version: "1", size: null, installed: null, icon: null, folder: null, origin: null, ownUninstaller: true };
   window.asked = [];
+  window.uninstalled = false;
   return {
+    read_installed: () => (window.uninstalled ? [] : [program]),
+    is_installed: () => !window.uninstalled,
+    uninstall: () => null,
     read_services: () => [{ ...service }],
     change_service({ step }) {
       service.state = step === "stop" ? "stopped" : "running";
@@ -237,6 +242,16 @@ function madeUpAnswers() {
 const madeUp = () => withWindow("made up", { port: 9394, settings: { language: "en", theme: "dark", page: "installed" }, pretend: madeUpAnswers }, async (window, { check, look }) => {
   const rows = (selector) => window.run((selector) => [...document.querySelectorAll(selector)].map((row) => row.innerText.replace(/\s+/g, " ").trim()), selector);
   await window.until("the page", () => document.querySelector("#page [role=tab]"));
+  await window.click("Remove", "#page .tabs");
+  await window.until("the program", () => document.querySelector("#page .row"));
+  await window.click("Remove", "#page .row");
+  await window.until("the question", () => document.querySelector("dialog.question[open]"));
+  await window.click("Remove", "dialog.question");
+  await window.until("the uninstaller", () => document.querySelector(".message .text")?.textContent === "The uninstaller of Old Program is open");
+  check("a program stays in the list while its uninstaller is open", (await rows("#page .row")).length === 1);
+  await window.run(() => (window.uninstalled = true));
+  check("a program leaves the list with the end of its uninstaller", await window.until("the end", () => !document.querySelector("#page .row") && document.querySelector(".message .text").textContent === "Finished removing: Old Program", 5).catch(() => false));
+
   await window.click("Update", "#page .tabs");
   await window.until("the button", () => document.querySelector("#page .stack.start button"));
   await window.click("Look for updates");

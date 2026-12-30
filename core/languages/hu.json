@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Megáll ott, ahol van, és nem használja a processzort, amíg fel nem ébreszti",
   "It stops working until you turn it on again here.": "Nem működik, amíg itt újra be nem kapcsolja.",
   "Its own uninstaller opens and asks you what to do.": "Megnyílik a saját eltávolítója, és megkérdezi, mit tegyen.",
+  "The uninstaller of {0} is open": "Az eltávolító nyitva van: {0}",
   "Keep it": "Megtartás",
   "Keep running in the tray": "Fusson tovább a tálcán",
   "Keep the computer awake": "A gép ébren tartása",

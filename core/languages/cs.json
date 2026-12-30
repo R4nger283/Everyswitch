@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Zastaví se tam, kde je, a nezatěžuje procesor, dokud ho neprobudíte",
   "It stops working until you turn it on again here.": "Nebude fungovat, dokud ho tu znovu nezapnete.",
   "Its own uninstaller opens and asks you what to do.": "Otevře se jeho vlastní odinstalátor a zeptá se vás, co má udělat.",
+  "The uninstaller of {0} is open": "Odinstalátor je otevřený: {0}",
   "Keep it": "Ponechat",
   "Keep running in the tray": "Běžet dál v oznamovací oblasti",
   "Keep the computer awake": "Nenechat počítač usnout",

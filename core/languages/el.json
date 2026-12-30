@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Σταματά εκεί που είναι και δεν χρησιμοποιεί τον επεξεργαστή μέχρι να το ξυπνήσετε",
   "It stops working until you turn it on again here.": "Σταματά να λειτουργεί μέχρι να το ενεργοποιήσετε ξανά εδώ.",
   "Its own uninstaller opens and asks you what to do.": "Ανοίγει το δικό του πρόγραμμα κατάργησης και σας ρωτά τι να κάνει.",
+  "The uninstaller of {0} is open": "Το πρόγραμμα κατάργησης είναι ανοιχτό: {0}",
   "Keep it": "Διατήρηση",
   "Keep running in the tray": "Συνέχιση στην περιοχή ειδοποιήσεων",
   "Keep the computer awake": "Ο υπολογιστής να μένει ξύπνιος",

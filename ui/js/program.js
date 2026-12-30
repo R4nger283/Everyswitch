@@ -183,6 +183,18 @@ export function every(seconds, element, work) {
   });
 }
 
+/** Its own uninstaller removes the program, or the user closes it. `then` is called when the program is really gone. */
+export function whenGone(id, element, then) {
+  if (element.dataset.going) return;
+  element.dataset.going = "";
+  let gone = false;
+  every(2, element, async () => {
+    if (gone || (await call("is_installed", { id }).catch(() => true))) return;
+    gone = true;
+    then();
+  });
+}
+
 export function pageLeft() {
   running.forEach((work) => work.stop?.());
   running = [];

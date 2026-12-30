@@ -219,6 +219,7 @@
   "It stops where it is and uses no processor until you wake it": "Nó dừng tại chỗ và không dùng bộ xử lý cho đến khi bạn đánh thức",
   "It stops working until you turn it on again here.": "Nó ngừng hoạt động cho đến khi bạn bật lại ở đây.",
   "Its own uninstaller opens and asks you what to do.": "Trình gỡ cài đặt của nó sẽ mở ra và hỏi bạn muốn làm gì.",
+  "The uninstaller of {0} is open": "Trình gỡ cài đặt đang mở: {0}",
   "Keep it": "Giữ lại",
   "Keep running in the tray": "Tiếp tục chạy ở khay hệ thống",
   "Keep the computer awake": "Giữ máy tính luôn thức",
