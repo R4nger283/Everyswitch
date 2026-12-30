@@ -27,18 +27,29 @@ pub fn tune(window: Builder<'_>) -> Builder<'_> {
     window.browser_accelerator_keys(false)
 }
 
-/// Beside the screen and without ever taking the focus: somebody may be working or playing meanwhile.
+/// Without ever taking the focus: somebody may be working or playing meanwhile.
 #[cfg(debug_assertions)]
 pub fn prepare_for_tests(window: Builder<'_>) -> Builder<'_> {
     let port = std::env::var("EVERYSWITCH_TEST_PORT").unwrap_or_default();
     let window = window.additional_browser_args(&format!("--remote-debugging-port={port}"));
-    window.position(-4000.0, 0.0).skip_taskbar(true).focusable(false).focused(false)
+    window.visible(false).skip_taskbar(true).focusable(false).focused(false)
+}
+
+/// Beside the screen. While a window is being made, such a place is ignored.
+#[cfg(debug_assertions)]
+fn show_for_tests(window: &WebviewWindow) -> tauri::Result<()> {
+    window.set_position(tauri::PhysicalPosition::new(-4000, 0))?;
+    window.show()
 }
 
 /// The questions of Windows appear above the window that caused them.
 pub fn is_built(window: &WebviewWindow) {
     if let Ok(handle) = window.hwnd() {
         win::set_main_window(handle.0 as isize);
+    }
+    #[cfg(debug_assertions)]
+    if std::env::var_os("EVERYSWITCH_TEST_PORT").is_some() {
+        let _ = show_for_tests(window);
     }
 }
 

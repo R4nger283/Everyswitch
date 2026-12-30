@@ -1,6 +1,6 @@
 // What the computer is doing, measured once a second for as long as the window can be seen.
 
-import { call, channel, whileOpen } from "./program.js";
+import { watcher, whileOpen } from "./program.js";
 
 /** How many seconds the charts reach back. */
 export const LENGTH = 60;
@@ -11,10 +11,11 @@ let last = 0;
 const listeners = new Set();
 
 export function start() {
+  const watch = watcher("metrics");
   let stop = () => {};
   return {
     show() {
-      const pipe = channel((vitals) => {
+      stop = watch((vitals) => {
         const now = Date.now();
         // After a pause the old ones would claim to be the last minute.
         if (now - last > 5000) history.length = 0;
@@ -23,8 +24,6 @@ export function start() {
         if (history.length > LENGTH) history.shift();
         listeners.forEach((listener) => listener(vitals));
       });
-      call("watch_metrics", { channel: pipe });
-      stop = () => call("stop_metrics");
     },
     hide: () => stop(),
   };

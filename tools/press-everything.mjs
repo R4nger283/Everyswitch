@@ -46,6 +46,7 @@ export function standIn(core) {
     read_installed: orElse("read_installed", [{ id: "x", name: "A program", publisher: "Somebody", version: "1", size: 5e6, installed: "2026-01-02", icon: null, folder: "Z:\\", origin: null, ownUninstaller: false }]),
     goes_with: () => ["one-more"],
     read_startup: orElse("read_startup", ["userFolder", "commonFolder"].map((source) => ({ source, id: source, name: source, command: "x", program: null, enabled: true, needsAdmin: false }))),
+    read_services: orElse("read_services", ["running", "stopped"].map((state) => ({ id: state, name: `A ${state} one`, description: "", state, pid: 0, startType: "manual", program: null, system: false })), (list) => list.some(({ system }) => !system)),
     read_devices: orElse("read_devices", [true, false].map((enabled) => ({ id: String(enabled), name: "A device", group: "Things", enabled, problem: null, canDisable: true, needsAdmin: true }))),
     async read_network() {
       const network = await core.invoke("read_network");
@@ -170,6 +171,8 @@ export async function pressEverything(window, { pages, elsewhere, check }) {
   let pressed = 0;
   for (const page of pages) {
     await window.go(page);
+    // The sound comes by itself, on a slow computer a little later than the rest.
+    if (page === "desk") await window.until("the sound", () => document.querySelector("#page .channel button"), 5).catch(() => undefined);
     const result = await window.run(press);
     pressed += result.pressed;
     for (const fault of result.faults) check(`${page}: ${fault}`, false);

@@ -43,6 +43,7 @@
         ],
         "customLanguageFiles": {
           "Czech": "installer/Czech.nsh",
+          "English": "installer/English.nsh",
           "Greek": "installer/Greek.nsh",
           "Hindi": "installer/Hindi.nsh",
           "Hungarian": "installer/Hungarian.nsh",

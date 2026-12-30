@@ -25,6 +25,19 @@ export function channel(heard) {
   return pipe;
 }
 
+/**
+ * For `watch_…` and `stop_…`: starts with a listener and answers with what stops it. Each command waits for the one
+ * before. Otherwise a "stop" can arrive after the next "watch" and silence that one.
+ */
+export function watcher(what) {
+  let last = Promise.resolve();
+  const send = (command, values) => (last = last.catch(() => {}).then(() => call(command, values)));
+  return (heard) => {
+    send(`watch_${what}`, { channel: channel(heard) });
+    return () => send(`stop_${what}`);
+  };
+}
+
 // ---- the strip at the bottom -----------------------------------------------------------------
 
 const message = h("div", { class: "message", role: "status" });

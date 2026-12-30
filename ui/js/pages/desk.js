@@ -2,9 +2,11 @@
 
 import { chart } from "../chart.js";
 import { add, button, choice, figure, glyph, h, number, panel, percent, picture, quiet, size, t } from "../kit.js";
-import { act, ask, call, channel, fill, newestOnly, say, whileOpen } from "../program.js";
+import { act, ask, call, fill, newestOnly, say, watcher, whileOpen } from "../program.js";
 import { powerButtons, timerForm } from "../timer.js";
 import { history, watchVitals } from "../vitals.js";
+
+const watchSound = watcher("sound");
 
 export function desk(root) {
   add(root, h("div", { class: "desk" }, mixer(), h("div", { class: "side" }, music(), power(), scenes()), charts()));
@@ -53,10 +55,7 @@ function mixer() {
   };
   const showPeaks = (peaks) => peaks.forEach((peak, i) => strips.get(order[i])?.peak(peak));
 
-  whileOpen(() => {
-    call("watch_sound", { channel: channel((update) => (update.state ? showState(update.state) : showPeaks(update.peaks))) });
-    return () => call("stop_sound");
-  });
+  whileOpen(() => watchSound((update) => (update.state ? showState(update.state) : showPeaks(update.peaks))));
 
   const place = h("div", { class: "mixer-body" }, channels);
   call("monitor_controls")
