@@ -2,14 +2,15 @@
 
 import { chart } from "../chart.js";
 import { add, button, choice, figure, glyph, h, number, panel, percent, picture, quiet, size, t } from "../kit.js";
-import { act, ask, call, fill, newestOnly, say, watcher, whileOpen } from "../program.js";
+import { act, call, newestOnly, watcher, whileOpen } from "../program.js";
+import { scenes } from "../scenes.js";
 import { powerButtons, timerForm } from "../timer.js";
 import { history, watchVitals } from "../vitals.js";
 
 const watchSound = watcher("sound");
 
-export function desk(root) {
-  add(root, h("div", { class: "desk" }, mixer(), h("div", { class: "side" }, music(), power(), scenes()), charts()));
+export function desk(root, app) {
+  add(root, h("div", { class: "desk" }, mixer(), h("div", { class: "side" }, music(), power(), scenes(app)), charts()));
 }
 
 // ---- faders ----------------------------------------------------------------------------------
@@ -211,31 +212,3 @@ function music() {
 }
 
 const power = () => panel(t("Power"), powerButtons(["lock", "sleep", "restart", "shutDown"]), h("details", {}, h("summary", {}, t("Do it later")), timerForm()));
-
-function scenes() {
-  const list = h("div", { class: "scenes" });
-  const name = h("input", { type: "text", maxlength: 40, placeholder: t("Name"), "aria-label": t("Name of the scene") });
-  const read = () =>
-    fill(list, () => call("read_scenes"), (scenes) =>
-      scenes.length
-        ? scenes.map((scene) => h("div", { class: "scene" }, applyButton(scene), button("", () => remove(scene), { sign: "cancel", title: t("Delete {0}", scene.name), kind: "round" })))
-        : quiet(t("Remembers the volumes, brightness, theme and power plan of this moment.")),
-    );
-  const applyButton = (scene) => button(scene.name, () => act(call("apply_scene", { name: scene.name })).then((text) => typeof text === "string" && say(text)), { title: scene.text, kind: "wide" });
-  const remove = async (scene) => {
-    if (await ask(t("Delete {0}?", scene.name), scene.text, t("Delete"), { danger: true })) {
-      await act(call("delete_scene", { name: scene.name }), t("Scene deleted: {0}", scene.name));
-      await read();
-    }
-  };
-  const save = async () => {
-    const wanted = name.value.trim();
-    if (await act(call("save_scene", { name: wanted }), t("Scene saved: {0}", wanted))) {
-      name.value = "";
-      await read();
-    }
-  };
-  const form = h("form", { class: "line", onsubmit: (event) => (event.preventDefault(), save()) }, name, button(t("Save"), save));
-  read();
-  return panel(t("Scenes"), list, form);
-}

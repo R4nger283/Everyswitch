@@ -22,13 +22,14 @@ use everyswitch_core::power::{self, PowerAction, Schedule};
 use everyswitch_core::processes::{self, Priority, Program};
 use everyswitch_core::services::{self, StartType, Step};
 use everyswitch_core::settings::{self, Settings, Theme};
+use everyswitch_core::shortcuts::{self, Does, Keys, Shortcut};
 use everyswitch_core::startup::{self, Source};
 use everyswitch_core::{
     Error, Result, apps, console, devices, disk, elevation, files, installed, media, metrics, network, open_windows,
-    optimizer, scenes, system_pages, t, text, tweaks,
+    optimizer, scenes, system_pages, t, text, tweaks, updates,
 };
 #[cfg(windows)]
-use everyswitch_core::{debloat, operation::Own};
+use everyswitch_core::{debloat, operation::Own, restore_point};
 use serde::{Deserialize, Serialize};
 use tauri::ipc::{Channel, Invoke};
 use tauri::{AppHandle, Wry};
@@ -45,6 +46,12 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         #[cfg(windows)]
         go_elevated,
         open_project_page,
+        newer_version,
+        open_release_page,
+        update_everyswitch,
+        read_shortcuts,
+        add_shortcut,
+        remove_shortcut,
         read_history,
         undo,
         suggest,
@@ -77,6 +84,7 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         save_scene,
         apply_scene,
         delete_scene,
+        set_scene_when,
         programs,
         program_state,
         close_program,
@@ -132,6 +140,10 @@ pub fn handler() -> impl Fn(Invoke<Wry>) -> bool + Send + Sync + 'static {
         remove_bloat,
         #[cfg(windows)]
         turn_off_bloat,
+        #[cfg(windows)]
+        has_restore_points,
+        #[cfg(windows)]
+        make_restore_point,
         read_input,
         set_input,
         read_system_pages,
@@ -263,6 +275,7 @@ struct SettingsChange {
     language: Option<Language>,
     stay_in_tray: Option<bool>,
     hotkey: Option<bool>,
+    look_for_updates: Option<bool>,
     page: Option<String>,
     commands: Option<Vec<String>>,
 }
@@ -270,15 +283,21 @@ struct SettingsChange {
 #[tauri::command]
 async fn change_settings(app: AppHandle, change: SettingsChange) -> Result<Settings> {
     background(move || {
-        // The hotkey first: when another program has it, nothing gets saved.
-        if let Some(on) = change.hotkey {
-            hotkey::set(&app, on)?;
+        if change.hotkey == Some(true) {
+            let keys: Keys = shortcuts::BOX.parse()?;
+            if settings::current().shortcuts.iter().any(|shortcut| shortcut.keys == keys) {
+                return Err(Error::new(t!("One of your shortcuts has these keys already")));
+            }
+            change_shortcuts(&app, &keys, |settings| settings.hotkey = true)?;
+        } else if change.hotkey == Some(false) {
+            settings::change(|settings| settings.hotkey = false)?;
+            hotkey::follow_settings(&app)?;
         }
         let settings = settings::change(|settings| {
             settings.theme = change.theme.unwrap_or(settings.theme);
             settings.language = change.language.or(settings.language);
             settings.stay_in_tray = change.stay_in_tray.unwrap_or(settings.stay_in_tray);
-            settings.hotkey = change.hotkey.unwrap_or(settings.hotkey);
+            settings.look_for_updates = change.look_for_updates.unwrap_or(settings.look_for_updates);
             settings.page = change.page.unwrap_or_else(|| settings.page.clone());
             settings.commands = change.commands.unwrap_or_else(|| settings.commands.clone());
         })?;
@@ -315,6 +334,96 @@ async fn go_elevated(app: AppHandle, page: String) -> Result<()> {
 async fn open_project_page() -> Result<()> {
     background(|| files::open(env!("CARGO_PKG_REPOSITORY"))).await
 }
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct NewerVersion {
+    version: String,
+    /// Otherwise the user has to download it.
+    can_install: bool,
+}
+
+/// Asks at most once a day unless it is `urgent`, and not at all if the user doesn't want that.
+#[tauri::command]
+async fn newer_version(urgent: bool) -> Result<Option<NewerVersion>> {
+    background(move || {
+        let newer = updates::newer(urgent)?;
+        Ok(newer.map(|version| NewerVersion { version, can_install: updates::can_install() }))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn open_release_page(version: String) -> Result<()> {
+    background(move || files::open(&updates::page_of(&version)?)).await
+}
+
+/// Replaces this program by the newest one, which opens by itself.
+#[tauri::command]
+async fn update_everyswitch(app: AppHandle) -> Result<()> {
+    background(updates::install).await?;
+    app.exit(0);
+    Ok(())
+}
+
+// ---- shortcuts -----------------------------------------------------------------------------
+
+/// A shortcut as the window shows it.
+#[derive(Serialize)]
+struct ShortcutLine {
+    keys: Keys,
+    title: String,
+    /// `false` when another program has the keys.
+    works: bool,
+}
+
+#[tauri::command]
+async fn read_shortcuts() -> Result<Vec<ShortcutLine>> {
+    let line = |shortcut: Shortcut| ShortcutLine {
+        title: shortcut.does.title(),
+        works: hotkey::works(&shortcut.keys),
+        keys: shortcut.keys,
+    };
+    background(move || Ok(settings::current().shortcuts.into_iter().map(line).collect())).await
+}
+
+/// Changes the settings of the keys. When another program has these keys, everything stays as it was.
+fn change_shortcuts(app: &AppHandle, keys: &Keys, change: impl FnOnce(&mut Settings)) -> Result<()> {
+    let before = settings::current();
+    settings::change(change)?;
+    let result = hotkey::follow_settings(app).and_then(|()| hotkey::check(keys));
+    if result.is_err() {
+        settings::change(|settings| (settings.hotkey, settings.shortcuts) = (before.hotkey, before.shortcuts))?;
+        let _ = hotkey::follow_settings(app);
+    }
+    result
+}
+
+#[tauri::command]
+async fn add_shortcut(app: AppHandle, keys: String, does: Does) -> Result<()> {
+    background(move || {
+        let keys: Keys = keys.parse()?;
+        let settings = settings::current();
+        let is_of_the_box = settings.hotkey && keys.to_string() == shortcuts::BOX;
+        if is_of_the_box || settings.shortcuts.iter().any(|shortcut| shortcut.keys == keys) {
+            return Err(Error::new(t!("One of your shortcuts has these keys already")));
+        }
+        let shortcut = Shortcut { keys: keys.clone(), does };
+        change_shortcuts(&app, &keys, |settings| settings.shortcuts.push(shortcut))
+    })
+    .await
+}
+
+#[tauri::command]
+async fn remove_shortcut(app: AppHandle, keys: String) -> Result<()> {
+    background(move || {
+        settings::change(|settings| settings.shortcuts.retain(|shortcut| shortcut.keys.to_string() != keys))?;
+        hotkey::follow_settings(&app)
+    })
+    .await
+}
+
+// ---- history -------------------------------------------------------------------------------
 
 #[tauri::command]
 async fn read_history() -> Result<Vec<Line>> {
@@ -429,9 +538,22 @@ async fn apply_scene(name: String) -> Result<Option<String>> {
     background(move || command_box::run(Command::Scene { name })).await
 }
 
+/// Together with the shortcuts that brought it.
 #[tauri::command]
-async fn delete_scene(name: String) -> Result<()> {
-    background(move || scenes::delete(&name)).await
+async fn delete_scene(app: AppHandle, name: String) -> Result<()> {
+    background(move || {
+        scenes::delete(&name)?;
+        let before = settings::current().shortcuts.len();
+        let brings_it = Does::Scene { name };
+        let now = settings::change(|settings| settings.shortcuts.retain(|shortcut| shortcut.does != brings_it))?;
+        if now.shortcuts.len() < before { hotkey::follow_settings(&app) } else { Ok(()) }
+    })
+    .await
+}
+
+#[tauri::command]
+async fn set_scene_when(name: String, when: scenes::When) -> Result<()> {
+    background(move || scenes::set_when(&name, when)).await
 }
 
 // ---- display -------------------------------------------------------------------------------
@@ -1059,11 +1181,27 @@ async fn remove_bloat(id: String, name: String) -> Result<Line> {
 /// Every switch for ads and tracking at once, so that Windows asks only once.
 #[cfg(windows)]
 #[tauri::command]
-async fn turn_off_bloat() -> Result<Line> {
-    let on = tweaks::rows().into_iter().filter(|row| row.bloat && row.value == Some(1));
-    let actions = on.filter_map(|row| Some(tweaks::find(row.id)?.action(0))).collect();
-    let title = on_or_off(&t!("Ads and tracking"), false);
-    change(title, actions).await
+async fn turn_off_bloat(restore_point: bool) -> Result<Line> {
+    background(move || {
+        let on = tweaks::rows().into_iter().filter(|row| row.bloat && row.value == Some(1));
+        let actions = on.filter_map(|row| Some(tweaks::find(row.id)?.action(0))).collect();
+        let first = if restore_point { vec![Action::Own(Own::RestorePoint)] } else { Vec::new() };
+        Ok(Line::from(&operation::run_after(first, on_or_off(&t!("Ads and tracking"), false), actions)?))
+    })
+    .await
+}
+
+/// Whether Windows makes restore points on this computer.
+#[cfg(windows)]
+#[tauri::command]
+async fn has_restore_points() -> Result<bool> {
+    background(|| Ok(restore_point::are_on())).await
+}
+
+#[cfg(windows)]
+#[tauri::command]
+async fn make_restore_point() -> Result<Line> {
+    change(t!("There is a restore point of today"), vec![Action::Own(Own::RestorePoint)]).await
 }
 
 /// A slider for the mouse or the keyboard.

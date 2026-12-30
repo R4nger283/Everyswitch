@@ -66,6 +66,11 @@ pub fn program_id(path: Option<&str>, name: &str) -> String {
     if cfg!(windows) { id.to_lowercase() } else { id.to_owned() }
 }
 
+/// The same file always gets the same id, whatever the letters it was started with.
+pub fn file_id(name: &str) -> String {
+    if cfg!(windows) { name.to_lowercase() } else { name.to_owned() }
+}
+
 pub fn programs() -> Result<Vec<Program>> {
     let with_window: HashSet<u32> = open_windows::list().into_iter().map(|w| w.pid).collect();
     let mut programs: HashMap<String, Program> = HashMap::new();

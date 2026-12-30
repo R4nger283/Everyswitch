@@ -1,12 +1,12 @@
 //! The kernel shows every process as a folder in `/proc`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
-use super::{Priority, Process};
+use super::{Priority, Process, file_id};
 use crate::linux::{self, entries};
 use crate::{Error, Result, error, files, t, time};
 
@@ -125,10 +125,7 @@ pub fn list() -> Result<Vec<Process>> {
         fresh.insert(id, (stat.busy, bytes));
         let path = sampler.paths.entry(id).or_insert_with(|| path_of(pid)).clone();
         let kernel = pid == 2 || stat.parent == 2;
-        // The kernel cuts names off after 15 letters.
-        let name = path.as_deref().map_or(stat.name, |path| {
-            Path::new(path).file_name().map_or_else(|| path.to_owned(), |name| name.to_string_lossy().into_owned())
-        });
+        let name = name_of(path.as_deref(), stat.name);
         processes.push(Process {
             pid,
             parent: stat.parent,
@@ -149,6 +146,21 @@ pub fn list() -> Result<Vec<Process>> {
     sampler.before = fresh;
     sampler.looked = Some(now);
     Ok(processes)
+}
+
+/// The kernel cuts names off after 15 letters, so the name of the file is the better one.
+fn name_of(path: Option<&str>, short: String) -> String {
+    path.map_or(short, |path| {
+        Path::new(path).file_name().map_or_else(|| path.to_owned(), |name| name.to_string_lossy().into_owned())
+    })
+}
+
+/// The files of everything that runs, by their ids.
+pub fn names() -> HashSet<String> {
+    let pids = fs::read_dir("/proc").into_iter().flatten().flatten();
+    pids.filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+        .filter_map(|pid| Some(file_id(&name_of(path_of(pid).as_deref(), linux::line(folder(pid).join("comm"))?))))
+        .collect()
 }
 
 /// Bytes read from and written to disks. Of other users' processes this is secret.

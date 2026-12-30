@@ -184,6 +184,11 @@ pub fn update_package(package: Option<&str>) -> Result<()> {
     }
 }
 
+/// For the elevated helper: a package from a file, with what it needs.
+pub fn install_file(package: &Path) -> Result<()> {
+    apt(&["install", &package.to_string_lossy()])
+}
+
 fn apt(arguments: &[&str]) -> Result<()> {
     let mut command = quiet("apt-get");
     command

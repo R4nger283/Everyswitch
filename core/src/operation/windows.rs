@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 use crate::input::{self, Switch};
 use crate::registry::{Key, Root, Value};
 use crate::tweaks::{self, Announcement};
-use crate::{Result, debloat, network};
+use crate::{Result, debloat, network, restore_point};
 
 /// Changes to services and the network go through the elevated helper.
 pub const SERVICES_ASK: bool = false;
@@ -41,6 +41,8 @@ pub enum Own {
         family: String,
         installed: bool,
     },
+    /// Changes nothing, but Windows can go back to it.
+    RestorePoint,
 }
 
 impl Own {
@@ -48,7 +50,7 @@ impl Own {
         match self {
             Self::Registry { values, .. } => values.iter().any(|v| v.root == Root::Machine),
             Self::Switch { .. } | Self::StoreApp { .. } => false,
-            Self::InternetBlock { .. } => true,
+            Self::InternetBlock { .. } | Self::RestorePoint => true,
         }
     }
 
@@ -59,6 +61,7 @@ impl Own {
             Self::InternetBlock { program, .. } => {
                 Path::new(program).is_absolute() && program.to_lowercase().ends_with(".exe") && !program.contains('"')
             }
+            Self::RestorePoint => true,
         }
     }
 
@@ -74,6 +77,7 @@ impl Own {
             Self::Switch { name, enabled } => input::set_switch(*name, *enabled),
             Self::InternetBlock { program, blocked } => network::set_blocked(program, *blocked),
             Self::StoreApp { family, installed } => debloat::set_installed(family, *installed),
+            Self::RestorePoint => restore_point::make(),
         }
     }
 
@@ -88,6 +92,7 @@ impl Own {
             Self::Switch { name, enabled } => *enabled = input::switch(*name)?,
             Self::InternetBlock { program, blocked } => *blocked = network::is_blocked(program),
             Self::StoreApp { family, installed } => *installed = debloat::is_installed(family)?,
+            Self::RestorePoint => return Ok(None),
         }
         Ok(Some(before))
     }
@@ -141,6 +146,7 @@ mod tests {
             Action::Dns { adapter: ADAPTER.into(), servers: vec!["1.1.1.1".into()] },
             Action::Own(Own::InternetBlock { program: r"C:\a b\ğ.exe".into(), blocked: true }),
             Action::Own(Own::StoreApp { family: "Microsoft.BingNews_8wekyb3d8bbwe".into(), installed: false }),
+            Action::Own(Own::RestorePoint),
             Action::Device { device: r"USB\X".into(), enabled: true },
             Action::Terminate { pid: 5, started: 1_767_000_000_123 },
             Action::SystemCleanup { kind: "windowsTemp".into() },

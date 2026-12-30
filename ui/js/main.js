@@ -18,6 +18,7 @@ import { settings } from "./pages/settings.js";
 import { startup } from "./pages/startup.js";
 import { system } from "./pages/system.js";
 import { act, call, pageLeft, say, setVisible, strip, whenUndone } from "./program.js";
+import { scenesChanged } from "./scenes.js";
 import * as timer from "./timer.js";
 import * as vitals from "./vitals.js";
 
@@ -90,11 +91,21 @@ const rights = !linux && (app.elevated
   ? h("p", { class: "rights" }, glyph("shield"), t("Administrator"))
   : button(t("As administrator"), () => act(call("go_elevated", { page: current.id })), { sign: "shield", kind: "rights", title: t("Restart Everyswitch as administrator, so that Windows does not ask each time") }));
 
+const news = h("div");
+/** The settings show more about it when they are open. */
+app.showNews = () => {};
+/** Keeps what is known about a newer version. The rail shows it on every page. */
+app.foundNewer = (newer) => {
+  app.newer = newer;
+  app.showNews();
+  news.replaceChildren(...(newer ? [button(t("Version {0} is out", newer.version), () => go("settings"), { sign: "restart", kind: "rights news" })] : []));
+};
+
 document.getElementById("rail").append(
   h("div", { class: "brand" }, h("img", { src: "icon.svg", alt: "" }), h("span", {}, "Everyswitch")),
   h("button", { type: "button", class: "ask", onclick: () => openBox() }, glyph("search"), h("span", {}, t("What to do?")), h("kbd", {}, "Ctrl K")),
   ...GROUPS.map((group) => h("div", { class: "group" }, group.map(link))),
-  ...[rights].filter(Boolean),
+  h("div", { class: "foot" }, news, rights || []),
 );
 document.getElementById("strip").append(strip, timer.pill);
 
@@ -209,8 +220,11 @@ seen(!app.hidden);
 open(app.page);
 listen("seen", ({ payload }) => seen(payload));
 listen("command-box", openBox);
+listen("scenes", scenesChanged);
 say(t("Ctrl + K opens the command box from every page."));
 if (app.commandBox) openBox();
 call("ready");
 // The first look takes a second because of the Start menu, so it is done before somebody waits for it.
 setTimeout(() => lookAround().catch(() => {}), 1500);
+// Without the internet there is no news.
+setTimeout(() => call("newer_version", { urgent: false }).then(app.foundNewer, () => {}), 3000);

@@ -3,7 +3,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::linux::desktop::Change;
-use crate::{Error, Result, installed, startup, t};
+use crate::{Error, Result, installed, startup, t, updates};
 
 /// systemd, logind and NetworkManager have the desktop ask for the password themselves.
 pub const SERVICES_ASK: bool = true;
@@ -24,11 +24,12 @@ pub enum Own {
     UpdatePackage {
         package: Option<String>,
     },
+    UpdateEveryswitch,
 }
 
 impl Own {
     pub fn needs_admin(&self) -> bool {
-        matches!(self, Self::RemovePackage { .. } | Self::UpdatePackage { .. })
+        matches!(self, Self::RemovePackage { .. } | Self::UpdatePackage { .. } | Self::UpdateEveryswitch)
     }
 
     pub fn is_allowed(&self) -> bool {
@@ -36,7 +37,7 @@ impl Own {
             Self::RemovePackage { package } | Self::UpdatePackage { package: Some(package) } => {
                 installed::is_package_name(package)
             }
-            Self::UpdatePackage { package: None } => true,
+            Self::UpdatePackage { package: None } | Self::UpdateEveryswitch => true,
             Self::Desktop { .. } | Self::Autostart { .. } => false,
         }
     }
@@ -48,6 +49,7 @@ impl Own {
             Self::Autostart { enabled } => startup::set_own(*enabled),
             Self::RemovePackage { package } => installed::remove_package(package),
             Self::UpdatePackage { package } => installed::update_package(package.as_deref()),
+            Self::UpdateEveryswitch => updates::install_package(),
         }
     }
 
@@ -57,7 +59,7 @@ impl Own {
                 changes.iter().map(Change::now).collect::<Option<Vec<_>>>().map(|changes| Self::Desktop { changes })
             }
             Self::Autostart { .. } => Some(Self::Autostart { enabled: startup::starts_by_itself() }),
-            Self::RemovePackage { .. } | Self::UpdatePackage { .. } => None,
+            Self::RemovePackage { .. } | Self::UpdatePackage { .. } | Self::UpdateEveryswitch => None,
         })
     }
 }
@@ -92,6 +94,7 @@ mod tests {
             Action::Own(Own::Autostart { enabled: true }),
             Action::Own(Own::RemovePackage { package: "vlc".into() }),
             Action::Own(Own::UpdatePackage { package: None }),
+            Action::Own(Own::UpdateEveryswitch),
             Action::Startup { source: Source::CommonFolder, id: "x.desktop".into(), enabled: false, admin: false },
             Action::Service { service: "cups.service".into(), step: Step::Stop },
             Action::ServiceStartType { service: "cups.service".into(), start_type: StartType::Manual },

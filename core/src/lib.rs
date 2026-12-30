@@ -10,6 +10,7 @@ mod macros;
 
 pub mod apps;
 pub mod audio;
+pub mod automatic;
 pub mod base64;
 pub mod command_box;
 pub mod console;
@@ -31,6 +32,7 @@ pub mod linux;
 pub mod media;
 pub mod metrics;
 pub mod network;
+pub mod notice;
 pub mod open_windows;
 pub mod operation;
 pub mod optimizer;
@@ -38,9 +40,12 @@ pub mod power;
 pub mod processes;
 #[cfg(windows)]
 pub mod registry;
+#[cfg(windows)]
+pub mod restore_point;
 pub mod scenes;
 pub mod services;
 pub mod settings;
+pub mod shortcuts;
 pub mod startup;
 pub mod storage;
 pub mod system_pages;
@@ -49,6 +54,7 @@ pub mod tasks;
 pub mod text;
 pub mod time;
 pub mod tweaks;
+pub mod updates;
 #[cfg(windows)]
 pub mod win;
 
@@ -57,12 +63,13 @@ mod testing;
 
 pub use error::{Error, Result};
 
-/// Runs the calls that never open a window: the elevated helper and the timer waiter.
-/// `None` when the arguments ask for neither.
+/// Runs the calls that never open a window: the elevated helper, the timer waiter and the keys of the user.
+/// `None` when the arguments ask for none of them.
 pub fn run_command_line(arguments: &[String]) -> Option<i32> {
     match arguments {
         [flag, payload] if flag == elevation::FLAG => Some(elevation::run_helper(payload)),
         [flag, action, time] if flag == power::WAIT_FLAG => Some(power::wait_and_run(action, time)),
+        [flag, keys] if flag == shortcuts::FLAG => Some(shortcuts::press_and_leave(keys)),
         _ => None,
     }
 }

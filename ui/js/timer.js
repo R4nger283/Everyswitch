@@ -1,6 +1,6 @@
 // Shutting down, and doing it later.
 
-import { add, button, choice, clock, duration, glyph, h, t } from "./kit.js";
+import { add, button, choice, clock, duration, glyph, h, minutesOf, t } from "./kit.js";
 import { act, ask, call, say } from "./program.js";
 import { listen } from "./vitals.js";
 
@@ -53,11 +53,10 @@ export function timerForm({ clockToo = false } = {}) {
     say(t("Type how many minutes from now"), { bad: true });
   };
   const atTime = () => {
-    const [, hour, minute = 0, half] = /^\s*(\d{1,2})(?:[:.]?(\d{2}))?\s*([ap]m)?\s*$/i.exec(time.value) ?? [];
-    const hours = half ? (hour % 12) + (half.toLowerCase() === "pm" ? 12 : 0) : Number(hour);
-    if (!(hours < 24 && minute < 60)) return say(t("Type a time like 23:30"), { bad: true });
+    const minute = minutesOf(time.value);
+    if (minute === undefined) return say(t("Type a time like 23:30"), { bad: true });
     const then = new Date();
-    then.setHours(hours, minute, 0, 0);
+    then.setHours(0, minute, 0, 0);
     // The minute that is running right now means tomorrow.
     if (then - Date.now() < 10_000) then.setDate(then.getDate() + 1);
     return start((then - Date.now()) / 1000);

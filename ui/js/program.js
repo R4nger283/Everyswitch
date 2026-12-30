@@ -114,8 +114,11 @@ export async function fill(place, read, show) {
 
 // ---- questions -------------------------------------------------------------------------------
 
-/** Asks before something that can't be taken back. */
-export function ask(title, text, yes, { danger = false, seconds } = {}) {
+/**
+ * Asks before something that can't be taken back, or for more than a yes: `text` can be elements too. `check` runs
+ * after a yes, and the question stays open when it answers `undefined`.
+ */
+export function ask(title, text, yes, { danger = false, seconds, check } = {}) {
   return new Promise((answer) => {
     const dialog = h("dialog", { class: "question", "aria-label": title });
     const left = h("span", { class: "left" });
@@ -123,13 +126,14 @@ export function ask(title, text, yes, { danger = false, seconds } = {}) {
     const no = button(seconds ? t("Go back") : t("Cancel"), close("no"));
     // The Enter key takes the answer that breaks nothing.
     no.autofocus = danger || Boolean(seconds);
+    const agree = async () => (check && (await check()) === undefined) || dialog.close("yes");
     dialog.append(
       h("h2", {}, title),
-      h("p", {}, text, " ", left),
+      typeof text === "string" ? h("p", {}, text, " ", left) : h("div", { class: "content" }, text),
       h(
         "div",
         { class: "answers" },
-        button(yes, close("yes"), { kind: danger ? "danger" : "main" }),
+        button(yes, agree, { kind: danger ? "danger" : "main" }),
         no,
       ),
     );

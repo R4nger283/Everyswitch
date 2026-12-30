@@ -1,7 +1,8 @@
 // The settings of Everyswitch itself.
 
 import { add, button, choice, h, heading, linux, panel, quiet, t, toggle } from "../kit.js";
-import { act, call } from "../program.js";
+import { act, call, say } from "../program.js";
+import { shortcutsPanel } from "../shortcuts.js";
 
 export function settings(root, app) {
   const { offers } = app;
@@ -23,7 +24,23 @@ export function settings(root, app) {
     ["dark", t("Dark")],
     ["light", t("Light")],
   ];
+  const news = h("div", { class: "stack" });
+  app.showNews = () => {
+    news.hidden = !app.newer;
+    if (app.newer) news.replaceChildren(newVersion(app.newer));
+  };
+  app.showNews();
+  const lookNow = async () => {
+    try {
+      app.foundNewer(await call("newer_version", { urgent: true }));
+    } catch (error) {
+      return say(error.message, { bad: true });
+    }
+    if (app.newer) news.scrollIntoView({ block: "nearest" });
+    else say(t("This is the newest version"));
+  };
   const parts = [
+    news,
     panel(t("Appearance"), setting(t("Language"), "", language), setting(t("Theme"), "", choice(t("Theme"), themes, app.settings.theme, (theme) => change({ theme })))),
     panel(
       t("Start and close"),
@@ -33,8 +50,8 @@ export function settings(root, app) {
         return done;
       }),
       offers.tray && onOff(t("Keep running in the tray"), t("Closing the window leaves an icon there"), app.settings.stayInTray, (stayInTray) => change({ stayInTray })),
-      offers.hotkey && onOff(t("Open with Ctrl + Alt + K"), t("From anywhere"), app.settings.hotkey, (hotkey) => change({ hotkey })),
     ),
+    offers.hotkey && shortcutsPanel(app, change),
     panel(
       t("Rights"),
       quiet(
@@ -44,9 +61,27 @@ export function settings(root, app) {
       ),
       !app.elevated && !linux && button(t("Restart as administrator"), () => act(call("go_elevated", { page: "settings" })), { sign: "shield" }),
     ),
+    panel(
+      t("New versions"),
+      onOff(t("Look for new versions"), t("Asks GitHub once a day whether there is one"), app.settings.lookForUpdates, (lookForUpdates) => change({ lookForUpdates })),
+      button(t("Look now"), lookNow, { sign: "restart" }),
+    ),
     panel(t("About"), quiet(t("Everyswitch {0}. Free and open source, under the MIT license.", app.version)), h("div", { class: "line" }, button(t("Open the project page"), () => act(call("open_project_page")), { sign: "out" }), button(t("Open source licenses"), showLicenses))),
   ];
   add(root, heading(t("Settings")), h("div", { class: "stack" }, parts));
+}
+
+function newVersion({ version, canInstall }) {
+  const page = () => act(call("open_release_page", { version }));
+  const update = () => {
+    say(t("Downloading version {0}…", version));
+    return act(call("update_everyswitch"));
+  };
+  return panel(
+    t("Version {0} is out", version),
+    canInstall && quiet(t("Everyswitch closes for a moment and opens again. Your settings and scenes stay.")),
+    h("div", { class: "line" }, canInstall && button(t("Update now"), update, { sign: "restart", kind: "main" }), button(canInstall ? t("What is new") : t("Download"), page, { sign: "out", kind: canInstall ? "" : "main" })),
+  );
 }
 
 /** The licenses of everything this program is made of. tools/licenses.mjs collects them. */

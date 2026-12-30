@@ -869,7 +869,7 @@ dependencies = [
 
 [[package]]
 name = "everyswitch"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "everyswitch-core",
  "gtk",
@@ -883,7 +883,7 @@ dependencies = [
 
 [[package]]
 name = "everyswitch-core"
-version = "0.1.0"
+version = "0.2.0"
 dependencies = [
  "icu_normalizer",
  "libc",

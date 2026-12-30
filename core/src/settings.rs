@@ -4,7 +4,8 @@ use std::sync::{LazyLock, Mutex, MutexGuard, PoisonError};
 
 use serde::{Deserialize, Serialize};
 
-use crate::lang::Language;
+use crate::lang::{self, Language};
+use crate::shortcuts::Shortcut;
 use crate::{Result, storage};
 
 const FILE: &str = "settings.json";
@@ -29,6 +30,9 @@ pub struct Settings {
     pub stay_in_tray: bool,
     /// Ctrl + Alt + K opens the window from anywhere.
     pub hotkey: bool,
+    pub shortcuts: Vec<Shortcut>,
+    /// Asks once a day whether there is a newer Everyswitch.
+    pub look_for_updates: bool,
     pub width: f64,
     pub height: f64,
     pub maximized: bool,
@@ -44,6 +48,8 @@ impl Default for Settings {
             language: None,
             stay_in_tray: false,
             hotkey: false,
+            shortcuts: Vec::new(),
+            look_for_updates: true,
             width: 1160.0,
             height: 760.0,
             maximized: false,
@@ -61,6 +67,11 @@ fn lock() -> MutexGuard<'static, Settings> {
 
 pub fn current() -> Settings {
     lock().clone()
+}
+
+/// From here on every text is in the language that was chosen, or in the one of the system.
+pub fn speak() {
+    lang::set(current().language.unwrap_or_else(lang::of_the_system));
 }
 
 /// Changes the settings and writes them down.

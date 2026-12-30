@@ -1,6 +1,6 @@
 //! The list comes from a single call of the Windows kernel that touches none of the processes.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::ffi::c_void;
 use std::sync::{LazyLock, Mutex, PoisonError};
 use std::time::{Duration, Instant};
@@ -19,7 +19,7 @@ use windows::Win32::System::Threading::{
 };
 use windows::core::{BOOL, Owned, PWSTR};
 
-use super::{Priority, Process};
+use super::{Priority, Process, file_id};
 use crate::{Error, Result, files, t, win};
 
 // Freezing whole processes is not in the documented API; Process Explorer uses the same two calls.
@@ -157,6 +157,21 @@ pub fn list() -> Result<Vec<Process>> {
     sampler.before = fresh;
     sampler.looked = Some(now);
     Ok(processes)
+}
+
+/// The files of everything that runs, by their ids. Cheap enough to ask every few seconds.
+pub fn names() -> HashSet<String> {
+    let mut names = HashSet::with_capacity(160);
+    let Ok(mut buffer) = raw_list() else { return names };
+    let mut at = buffer.ptr::<u8>().cast_const();
+    loop {
+        let raw = unsafe { &*at.cast::<RawProcess>() };
+        names.insert(file_id(&unsafe { name_of(raw) }));
+        if raw.next == 0 {
+            return names;
+        }
+        at = unsafe { at.add(raw.next as usize) };
+    }
 }
 
 fn raw_list() -> Result<win::Buffer> {

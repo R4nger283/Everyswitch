@@ -70,6 +70,14 @@ export function duration(seconds) {
 
 export const clock = (time) => new Date(time).toLocaleTimeString(digits, { hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
 
+/** 23:00 for minutes since midnight, and back from what somebody typed: "23:30", "23.30", "7", "11 pm". */
+export const clockOf = (minute) => [Math.floor(minute / 60), minute % 60].map((part) => String(part).padStart(2, "0")).join(":");
+export function minutesOf(text) {
+  const [, hour, minute = 0, half] = /^\s*(\d{1,2})(?:[:.]?(\d{2}))?\s*([ap]m)?\s*$/i.exec(text) ?? [];
+  const hours = half ? (hour % 12) + (half.toLowerCase() === "pm" ? 12 : 0) : Number(hour);
+  return hours < 24 && minute < 60 ? hours * 60 + Number(minute) : undefined;
+}
+
 export const day = (time) => new Date(time).toLocaleDateString(digits, { day: "numeric", month: "long" });
 
 /** "Çalışan Işık" becomes "calisan isik", so a search works without typing Turkish letters. */

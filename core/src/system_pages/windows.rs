@@ -46,6 +46,7 @@ pub fn all() -> Vec<Page> {
         page(t!("Registry Editor"), "regedit.exe"),
         page(t!("Task Manager"), "taskmgr.exe"),
         page(t!("System Restore"), "rstrui.exe"),
+        page(t!("System protection"), "SystemPropertiesProtection.exe"),
         page(t!("Control Panel"), "control.exe"),
     ]
 }

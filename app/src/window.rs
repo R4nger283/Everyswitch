@@ -9,9 +9,8 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
-use everyswitch_core::lang;
 use everyswitch_core::settings::{self, Theme};
-use everyswitch_core::{Error, elevation, storage, t};
+use everyswitch_core::{Error, automatic, elevation, notice, storage, t, updates};
 use tauri::webview::{Color, NewWindowResponse, WebviewWindowBuilder};
 use tauri::{AppHandle, Emitter, Manager, RunEvent, WebviewUrl, WebviewWindow, WindowEvent, Wry};
 
@@ -64,7 +63,7 @@ pub fn error(error: tauri::Error) -> Error {
 pub fn run(page: Option<String>, hidden: bool, to_command_box: bool) {
     system::prepare();
     let settings = settings::current();
-    lang::set(settings.language.unwrap_or_else(lang::of_the_system));
+    settings::speak();
     *lock(&PAGE) = page;
     BOX_WANTED.store(to_command_box, Ordering::Relaxed);
 
@@ -84,10 +83,16 @@ pub fn run(page: Option<String>, hidden: bool, to_command_box: bool) {
                 *lock(&STAGE) = Stage::Loading;
                 build(app.handle())?;
             }
-            if settings.hotkey {
-                // Another program may have taken the keys meanwhile; the switch in the settings shows it.
-                let _ = hotkey::set(app.handle(), true);
+            if settings.hotkey || !settings.shortcuts.is_empty() {
+                // Another program may have taken some of the keys meanwhile; the settings show which.
+                let _ = hotkey::follow_settings(app.handle());
             }
+            let app = app.handle().clone();
+            automatic::watch(move |text| {
+                notice::show(text, false);
+                let _ = app.emit("scenes", ());
+            });
+            updates::clean_up();
             Ok(())
         })
         .build(tauri::generate_context!());

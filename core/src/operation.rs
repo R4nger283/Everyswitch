@@ -165,10 +165,15 @@ impl Action {
 
 /// Applies the actions, asks for admin rights if needed and writes the history.
 pub fn run(title: impl Into<String>, actions: Vec<Action>) -> Result<Entry> {
-    run_as(title.into(), actions, None)
+    run_as(title.into(), Vec::new(), actions, None)
 }
 
-fn run_as(title: String, actions: Vec<Action>, undo_of: Option<String>) -> Result<Entry> {
+/// The same, but `first` comes before the others. It changes nothing that has to be undone.
+pub fn run_after(first: Vec<Action>, title: impl Into<String>, actions: Vec<Action>) -> Result<Entry> {
+    run_as(title.into(), first, actions, None)
+}
+
+fn run_as(title: String, first: Vec<Action>, actions: Vec<Action>, undo_of: Option<String>) -> Result<Entry> {
     // The helper checks this too. Here it counts when Everyswitch itself is an administrator, because the history is a
     // file that every program of the user can write to.
     if actions.iter().any(|action| action.needs_admin() && !action.is_allowed()) {
@@ -176,7 +181,7 @@ fn run_as(title: String, actions: Vec<Action>, undo_of: Option<String>) -> Resul
     }
     let before = actions.iter().map(Action::inverse).collect::<Result<Vec<_>>>()?;
     let (elevated, normal): (Vec<_>, Vec<_>) =
-        actions.into_iter().partition(|a| a.needs_admin() && !elevation::is_elevated());
+        first.into_iter().chain(actions).partition(|a| a.needs_admin() && !elevation::is_elevated());
     let helped = if elevated.is_empty() { Ok(()) } else { elevation::run(&elevated) };
     if let Err(error) = helped.and_then(|()| normal.iter().try_for_each(Action::apply)) {
         // Some of it may have been done before that, and it has to stay possible to take it back.
@@ -194,5 +199,5 @@ fn run_as(title: String, actions: Vec<Action>, undo_of: Option<String>) -> Resul
 pub fn undo(id: &str) -> Result<Entry> {
     let entry = history::find(id).filter(|e| !e.undo.is_empty() && !history::is_undone(id));
     let entry = entry.ok_or_else(|| Error::new(t!("This cannot be undone")))?;
-    run_as(t!("Undone: {0}", entry.title), entry.undo, Some(entry.id))
+    run_as(t!("Undone: {0}", entry.title), Vec::new(), entry.undo, Some(entry.id))
 }

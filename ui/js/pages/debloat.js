@@ -1,6 +1,6 @@
 // What comes with Windows and nobody asked for: apps, ads and tracking.
 
-import { add, button, h, heading, number, panel, picture, quiet, rows, t, tabs } from "../kit.js";
+import { add, button, h, heading, number, panel, picture, quiet, rows, shield, t, tabs } from "../kit.js";
 import { act, ask, call, fill, say, whenGone } from "../program.js";
 import { tweakRow } from "./system.js";
 
@@ -15,10 +15,38 @@ export function debloat(root) {
     place,
     (open, view) => (read = open(view)),
   );
-  add(root, heading(t("Debloat"), views), quiet(t("What comes with Windows and nobody asked for. Everything you change here can be undone in the history.")), place);
+  add(root, heading(t("Debloat"), views), quiet(t("What comes with Windows and nobody asked for. Everything you change here can be undone in the history.")), h("div", { class: "stack" }, panel("", restoreBox()), place));
   views.show(0);
   return () => read();
 }
+
+/** A restore point before the first change of the day. Both tabs share the answer. */
+const restore = { on: undefined, wanted: true, show() {} };
+const restorePointIsThere = () => {
+  restore.wanted = false;
+  restore.show();
+};
+
+function restoreBox() {
+  const box = h("input", { type: "checkbox", onchange: () => (restore.wanted = box.checked) });
+  const detail = h("span", { class: "detail" });
+  const page = button(t("System protection"), () => act(call("open_system_page", { target: "SystemPropertiesProtection.exe" })), { sign: "out", kind: "small" });
+  const about = h("span", { class: "about" }, h("span", { class: "name" }, t("Make a restore point first")), detail);
+  const element = h("div", { class: "restore" }, h("label", {}, box, about), page, shield());
+  const show = () => {
+    box.disabled = !restore.on;
+    box.checked = Boolean(restore.on && restore.wanted);
+    page.hidden = restore.on !== false;
+    detail.textContent = restore.on === false ? t("System protection is turned off in Windows") : t("Windows can go back to it if something goes wrong. It takes up to a minute.");
+  };
+  restore.show = show;
+  show();
+  // It may have been turned on in the meantime.
+  if (!restore.on) call("has_restore_points").then((on) => ((restore.on = on), show()), () => {});
+  return element;
+}
+
+const wantsRestorePoint = () => Boolean(restore.on && restore.wanted);
 
 function apps(place) {
   let lines = [];
@@ -34,6 +62,11 @@ function apps(place) {
     const list = chosen();
     const names = list.map((line) => line.name).join(", ");
     if (!(await ask(t("Remove these apps?"), `${names}. ${t("They go together with their data. The history can bring back the apps as long as Microsoft offers them.")}`, t("Remove"), { danger: true }))) return;
+    if (wantsRestorePoint()) {
+      say(t("Making a restore point…"));
+      if (!(await act(call("make_restore_point")))) return;
+      restorePointIsThere();
+    }
     for (const line of list) line.state.textContent = t("Waiting…");
     let removed = 0;
     for (const { id, name, box, state } of list) {
@@ -85,7 +118,9 @@ function switches(place) {
     all.disabled = on === 0;
   };
   async function turnOff() {
-    await act(call("turn_off_bloat"));
+    const restorePoint = wantsRestorePoint();
+    if (restorePoint) say(t("Making a restore point…"));
+    if ((await act(call("turn_off_bloat", { restorePoint }))) && restorePoint) restorePointIsThere();
     await read();
   }
   const read = async () => {
