@@ -267,7 +267,7 @@ fn same_volume_and_brightness_again() {
 #[ignore = "applies a scene that is the desk as it is"]
 fn scene_of_right_now() {
     own_data_folder();
-    let scene = scenes::capture("  Test scene ").unwrap();
+    let scene = scenes::capture("  Test scene ");
     assert_eq!(scene.name, "Test scene");
     scenes::save(scene.clone()).unwrap();
     assert!(scenes::list().contains(&scene));

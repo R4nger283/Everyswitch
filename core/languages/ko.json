@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "다시 켤 때까지 오프라인 상태입니다.",
   "Your desktop could not ask for the password": "데스크톱이 암호를 물어보지 못했습니다",
   "Your desktop doesn't let programs see its monitors": "이 데스크톱에서는 프로그램이 모니터를 볼 수 없습니다",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Everyswitch는 아직 GNOME, KDE Plasma, Cinnamon의 설정만 지원합니다.",
   "Your desktop needs it: {0} would go with it": "데스크톱에 필요합니다. {0}도 함께 사라집니다",
   "Your files": "내 파일",
   "Your system doesn't offer this": "이 시스템에서는 제공하지 않습니다",

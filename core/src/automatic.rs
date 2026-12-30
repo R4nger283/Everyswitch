@@ -93,14 +93,14 @@ fn look(heard: &impl Fn(&str)) -> Option<Duration> {
     for step in steps(&mut active, &wanted) {
         match step {
             Step::Restore(scene) => {
-                let _ = scene.set();
+                scene.set();
                 news.push(t!("{0}: off", scene.name));
             }
             Step::Leave(name) => news.push(t!("{0}: off", name)),
             Step::Apply(name) => {
                 let Some(scene) = wanted.iter().find(|scene| scene.name == name) else { continue };
-                let memory = scene.before().ok();
-                let failed = scene.set().unwrap_or_default();
+                let memory = Some(scene.before());
+                let failed = scene.set();
                 if let Some(active) = active.iter_mut().find(|active| active.scene == name) {
                     active.before = memory;
                 }

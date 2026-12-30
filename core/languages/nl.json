@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Je bent offline tot je het weer aanzet.",
   "Your desktop could not ask for the password": "Je bureaublad kon niet om het wachtwoord vragen",
   "Your desktop doesn't let programs see its monitors": "Je bureaublad laat programma's de monitoren niet zien",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Everyswitch kent tot nu toe alleen de instellingen van GNOME, KDE Plasma en Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Je bureaublad heeft het nodig: {0} zou mee verdwijnen",
   "Your files": "Jouw bestanden",
   "Your system doesn't offer this": "Je systeem biedt dit niet aan",

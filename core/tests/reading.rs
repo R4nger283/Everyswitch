@@ -51,7 +51,12 @@ fn windows_on_the_taskbar() {
 
 #[test]
 fn services_of_the_system() {
-    let list = services::list().unwrap();
+    let list = match services::list() {
+        Ok(list) => list,
+        // A container or a system without systemd.
+        Err(error) if cfg!(not(windows)) => return println!("{error}"),
+        Err(error) => panic!("{error}"),
+    };
     let (at_least, one, nobody) =
         if cfg!(windows) { (100, "Spooler", "NoSuchService") } else { (20, "systemd-journald.service", "no-such.service") };
     assert!(list.len() > at_least, "{} services", list.len());
@@ -116,7 +121,12 @@ fn monitors_and_brightness() {
 
 #[test]
 fn sound() {
-    let state = audio::read().unwrap();
+    let state = match audio::read() {
+        Ok(state) => state,
+        // Nothing here makes a sound.
+        Err(error) if cfg!(not(windows)) => return println!("{error}"),
+        Err(error) => panic!("{error}"),
+    };
     assert!(state.outputs.iter().filter(|d| d.is_default).count() <= 1);
     assert_eq!(state.faders.iter().any(|f| f.id == audio::MASTER), !state.outputs.is_empty());
     assert!(state.faders.iter().all(|f| (0.0..=1.0).contains(&f.level) && !f.name.is_empty()), "{state:?}");
@@ -138,6 +148,9 @@ fn sound_is_watched() {
     audio::stop_watching();
     std::thread::sleep(Duration::from_millis(100));
     let updates: Vec<_> = updates.try_iter().collect();
+    if cfg!(not(windows)) && audio::read().is_err() {
+        return println!("no sound: {updates:?}");
+    }
     let audio::Update::State(state) = &updates[0] else { panic!("the state comes first") };
     let peaks: Vec<_> =
         updates.iter().filter_map(|u| if let audio::Update::Peaks(p) = u { Some(p) } else { None }).collect();
@@ -326,7 +339,10 @@ fn firewall_is_readable() {
 fn run(command: &str) -> Vec<(Duration, console::Line)> {
     let (sender, lines) = std::sync::mpsc::channel();
     let start = Instant::now();
-    let _running = console::run(command, move |line| drop(sender.send((start.elapsed(), line)))).unwrap();
+    let _running = console::run(command, move |lines| {
+        lines.into_iter().for_each(|line| drop(sender.send((start.elapsed(), line))));
+    })
+    .unwrap();
     let mut got: Vec<(Duration, console::Line)> = Vec::new();
     while !matches!(got.last(), Some((_, console::Line::End(_)))) {
         got.push(lines.recv_timeout(Duration::from_secs(30)).unwrap());
@@ -380,11 +396,27 @@ fn errors_of_the_console_are_readable() {
 }
 
 #[test]
+fn many_lines_come_together() {
+    use console::Line;
+    let (sender, parts) = std::sync::mpsc::channel();
+    let command = if cfg!(windows) { "1..60000" } else { "seq 60000" };
+    let start = Instant::now();
+    let _running = console::run(command, move |lines| drop(sender.send(lines))).unwrap();
+    let parts: Vec<Vec<Line>> = parts.iter().collect();
+    println!("{} parts in {:?}", parts.len(), start.elapsed());
+    // Each of them costs the window some time.
+    assert!(parts.len() < 100, "{} parts", parts.len());
+    assert!(parts.iter().all(|lines| !lines.is_empty() && lines.len() <= console::MOST_LINES));
+    let last: Vec<_> = parts.iter().flatten().rev().take(2).cloned().collect();
+    assert_eq!(last, [Line::End(0), Line::Output("60000".into())]);
+}
+
+#[test]
 fn the_console_can_be_stopped() {
     use console::Line;
     let (sender, lines) = std::sync::mpsc::channel();
     let command = if cfg!(windows) { "ping -n 60 127.0.0.1" } else { "echo 127.0.0.1; sleep 60; echo never" };
-    let running = console::run(command, move |line| drop(sender.send(line))).unwrap();
+    let running = console::run(command, move |lines| lines.into_iter().for_each(|line| drop(sender.send(line)))).unwrap();
     // Wait until the program itself runs, so that the whole tree is there.
     let first = lines.iter().find(|line| matches!(line, Line::Output(text) if text.contains("127.0.0.1")));
     assert!(first.is_some());

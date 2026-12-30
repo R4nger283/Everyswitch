@@ -530,7 +530,7 @@ async fn read_scenes() -> Result<Vec<scenes::Summary>> {
 
 #[tauri::command]
 async fn save_scene(name: String) -> Result<()> {
-    background(move || scenes::save(scenes::capture(&name)?)).await
+    background(move || scenes::save(scenes::capture(&name))).await
 }
 
 #[tauri::command]
@@ -1248,16 +1248,16 @@ async fn open_system_page(target: String) -> Result<()> {
 static CONSOLE: Mutex<Option<console::Running>> = Mutex::new(None);
 
 #[tauri::command]
-async fn run_console(command: String, channel: Channel<console::Line>) -> Result<()> {
+async fn run_console(command: String, channel: Channel<Vec<console::Line>>) -> Result<()> {
     background(move || {
         // Held until the command is noted down: a short one may end before that.
         let mut slot = lock(&CONSOLE);
-        *slot = Some(console::run(&command, move |line| {
-            if matches!(line, console::Line::End(_)) {
+        *slot = Some(console::run(&command, move |lines| {
+            if matches!(lines.last(), Some(console::Line::End(_))) {
                 // What the command has opened may live on, so there is nothing left to stop.
                 *lock(&CONSOLE) = None;
             }
-            let _ = channel.send(line);
+            let _ = channel.send(lines);
         })?);
         Ok(())
     })

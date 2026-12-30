@@ -188,9 +188,9 @@ impl Does {
             Self::Command { command } => {
                 say(&self.title());
                 let (end, ended) = mpsc::channel();
-                let _running = console::run(command, move |line| {
-                    if let console::Line::End(code) = line {
-                        let _ = end.send(code);
+                let _running = console::run(command, move |lines| {
+                    if let Some(console::Line::End(code)) = lines.last() {
+                        let _ = end.send(*code);
                     }
                 })?;
                 if let Ok(code) = ended.recv()

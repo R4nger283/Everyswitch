@@ -3,6 +3,7 @@
 import { add, button, h, heading, linux, quiet, t } from "../kit.js";
 import { act, call, channel, say } from "../program.js";
 
+// As many as core/src/console.rs passes on at once.
 const MOST_LINES = 3000;
 
 // Kept while the program runs, so that the output is still there after a look at another page.
@@ -40,13 +41,15 @@ export function commandLine(root, { settings }) {
     write(`> ${command}`, "own");
     running = true;
     showRunning();
-    const heard = channel((line) => {
-      if (line.output !== undefined) write(line.output);
-      else if (line.error !== undefined) write(line.error, "bad");
-      else {
-        if (line.end) write(t("Ended with code {0}", line.end), "note");
-        running = false;
-        showRunning();
+    const heard = channel((lines) => {
+      for (const line of lines) {
+        if (line.output !== undefined) write(line.output);
+        else if (line.error !== undefined) write(line.error, "bad");
+        else {
+          if (line.end) write(t("Ended with code {0}", line.end), "note");
+          running = false;
+          showRunning();
+        }
       }
     });
     try {
@@ -85,16 +88,19 @@ export function commandLine(root, { settings }) {
 }
 
 let pending = [];
+/** The lines of one moment are added together. While nobody can see the window that moment may be long. */
 function write(text, kind = "") {
-  pending.push(h("div", { class: kind }, text || "\u00A0"));
-  // A command can write thousands of lines at once; they are added together.
-  if (pending.length === 1) {
-    requestAnimationFrame(() => {
-      const atTheEnd = output.scrollTop + output.clientHeight > output.scrollHeight - 30;
-      output.append(...pending);
-      pending = [];
-      while (output.childElementCount > MOST_LINES) output.firstChild.remove();
-      if (atTheEnd) output.scrollTop = output.scrollHeight;
-    });
-  }
+  if (pending.length === 0) requestAnimationFrame(showPending);
+  pending.push([text, kind]);
+  if (pending.length > 2 * MOST_LINES) pending = pending.slice(-MOST_LINES);
+}
+
+function showPending() {
+  const atTheEnd = output.scrollTop + output.clientHeight > output.scrollHeight - 30;
+  const lines = pending.slice(-MOST_LINES).map(([text, kind]) => h("div", { class: kind }, text || "\u00A0"));
+  pending = [];
+  if (lines.length === MOST_LINES) output.replaceChildren();
+  output.append(...lines);
+  while (output.childElementCount > MOST_LINES) output.firstChild.remove();
+  if (atTheEnd) output.scrollTop = output.scrollHeight;
 }

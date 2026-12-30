@@ -130,15 +130,15 @@ impl Scene {
     }
 }
 
-/// The desk as it is right now.
-pub fn capture(name: &str) -> Result<Scene> {
-    let sound = audio::read()?;
+/// The desk as it is right now. Without a sound service it has everything else.
+pub fn capture(name: &str) -> Scene {
+    let sound = audio::read().unwrap_or_default();
     let master = sound.faders.iter().find(|fader| fader.id == MASTER);
     let programs = sound.faders.iter().filter(|fader| fader.id != MASTER && fader.id != MICROPHONE);
     let output = sound.outputs.iter().find(|device| device.is_default);
     let output = output.and_then(|device| audio::defaults_like(&device.id).ok().flatten());
     let (output, calls) = output.map_or((None, None), |(output, calls)| (Some(output), calls));
-    Ok(Scene {
+    Scene {
         name: name.trim().to_owned(),
         volume: master.map(|fader| fader.level),
         muted: master.map(|fader| fader.muted),
@@ -149,7 +149,7 @@ pub fn capture(name: &str) -> Result<Scene> {
         dark: Some(tweaks::is_dark()),
         programs: programs.map(|fader| (fader.id.clone(), fader.level)).collect(),
         when: When::default(),
-    })
+    }
 }
 
 /// A scene of the same name is replaced, but it still comes by itself when the old one did.
@@ -198,14 +198,14 @@ pub fn apply(name: &str) -> Result<Vec<String>> {
     let scene = list().into_iter().find(|scene| scene.name == name);
     let scene = scene.ok_or_else(|| Error::new(t!("This scene is gone")))?;
     automatic::user_has_chosen();
-    scene.set()
+    Ok(scene.set())
 }
 
 impl Scene {
     /// Only what this scene changes, the way it is right now.
-    pub fn before(&self) -> Result<Self> {
-        let now = capture(&self.name)?;
-        Ok(Self {
+    pub fn before(&self) -> Self {
+        let now = capture(&self.name);
+        Self {
             name: now.name,
             volume: self.volume.and(now.volume),
             muted: self.muted.and(now.muted),
@@ -216,7 +216,7 @@ impl Scene {
             dark: self.dark.and(now.dark),
             programs: now.programs.into_iter().filter(|(program, _)| self.programs.contains_key(program)).collect(),
             when: When::default(),
-        })
+        }
     }
 
     /// Whatever the other one has too goes there and leaves this one.
@@ -246,14 +246,14 @@ impl Scene {
         *self == Self { name: self.name.clone(), when: self.when.clone(), ..Self::default() }
     }
 
-    /// Makes everything the way it is in this scene.
-    pub fn set(&self) -> Result<Vec<String>> {
+    /// Makes everything the way it is in this scene, and answers with what failed.
+    pub fn set(&self) -> Vec<String> {
         set(self)
     }
 }
 
-fn set(scene: &Scene) -> Result<Vec<String>> {
-    let sound = audio::read()?;
+fn set(scene: &Scene) -> Vec<String> {
+    let sound = audio::read().unwrap_or_default();
     let mut failed = Vec::new();
     let mut check = |what: String, result: Result<()>| {
         if result.is_err() && !failed.contains(&what) {
@@ -263,7 +263,7 @@ fn set(scene: &Scene) -> Result<Vec<String>> {
     if let Some(output) = &scene.output {
         if !sound.outputs.iter().any(|device| device.id == *output) {
             check(t!("audio device (not plugged in)"), Err(Error::unknown()));
-        } else if audio::defaults_like(output)? != Some((output.clone(), scene.calls.clone())) {
+        } else if audio::defaults_like(output) != Ok(Some((output.clone(), scene.calls.clone()))) {
             check(t!("audio device"), audio::make_default(output, scene.calls.as_deref()));
         }
     }
@@ -287,7 +287,7 @@ fn set(scene: &Scene) -> Result<Vec<String>> {
     if let Some(dark) = scene.dark.filter(|dark| *dark != tweaks::is_dark()) {
         check(t!("theme"), tweaks::dark_theme(dark).iter().try_for_each(Action::apply));
     }
-    Ok(failed)
+    failed
 }
 
 #[cfg(test)]

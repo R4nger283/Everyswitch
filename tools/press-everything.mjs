@@ -28,7 +28,8 @@ export function standIn(core) {
       const start = await core.invoke("start");
       window.offers = start.offers;
       settings = { ...start.settings, commands: ["Get-Date"] };
-      return { ...start, settings };
+      // The answers about shortcuts are made up, so that they can be tried on every desktop.
+      return { ...start, settings, offers: { ...start.offers, hotkey: true } };
     },
     change_settings: ({ change }) => (settings = { ...settings, ...change }),
     read_history: () => [line("A change"), { ...line("Another one", "2"), undone: true, canUndo: false }],
@@ -66,6 +67,7 @@ export function standIn(core) {
       { name: "A good thing", detail: "It is fast", good: true, remedy: null },
     ],
     read_bloat: () => ["One", "Two", "Three"].map((name, i) => ({ id: name, name, description: "Nobody asked for it", icon: null, recommended: i === 0, uninstaller: i === 2 ? "x" : null })),
+    read_input: orElse("read_input", [{ name: "mouseSpeed", lowest: 1, highest: 20, value: 10 }], (list) => list.some(({ value }) => value !== null)),
     read_system_pages: orElse("read_system_pages", [{ target: "x", name: "A page", keywords: "", display: true }]),
     can_update: () => true,
     find_updates: () => later(["One", "Two", "Three"].map((name) => ({ id: name, name, current: "1.0", available: "2.0" }))),
@@ -75,9 +77,9 @@ export function standIn(core) {
     folder: () => place,
     recycle: () => place,
     async run_console({ channel }) {
-      channel.onmessage({ output: "Hello" });
+      channel.onmessage([{ output: "Hello" }]);
       await later();
-      channel.onmessage({ end: 0 });
+      channel.onmessage([{ end: 0 }]);
     },
   };
   return new Proxy(made, {

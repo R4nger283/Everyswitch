@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Anda offline sampai menyalakannya lagi.",
   "Your desktop could not ask for the password": "Desktop Anda tidak bisa meminta kata sandi",
   "Your desktop doesn't let programs see its monitors": "Desktop Anda tidak mengizinkan program melihat monitornya",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Sejauh ini Everyswitch hanya mengenal pengaturan GNOME, KDE Plasma, dan Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Desktop Anda membutuhkannya: {0} akan ikut terhapus",
   "Your files": "File Anda",
   "Your system doesn't offer this": "Sistem Anda tidak menyediakan ini",

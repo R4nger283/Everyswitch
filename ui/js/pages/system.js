@@ -35,6 +35,7 @@ export function system(root) {
       });
       if (chips.length) groups.push({ rows: chips, element: panel(t("In the settings of the system"), h("div", { class: "chips" }, chips)) });
       search(wanted);
+      if (groups.length === 0) return quiet(t("So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon."));
       return groups.map((group) => group.element);
     });
   read();

@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "لا إنترنت لديك حتى تشغّله من جديد.",
   "Your desktop could not ask for the password": "لم يتمكن سطح المكتب لديك من طلب كلمة المرور",
   "Your desktop doesn't let programs see its monitors": "لا يسمح سطح المكتب لديك للبرامج برؤية شاشاته",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "لا يعرف Everyswitch حتى الآن سوى إعدادات GNOME و KDE Plasma و Cinnamon.",
   "Your desktop needs it: {0} would go with it": "يحتاج إليه سطح المكتب لديك: سيُزال معه {0}",
   "Your files": "ملفاتك",
   "Your system doesn't offer this": "لا يوفر نظامك هذا",

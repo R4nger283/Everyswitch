@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Sie sind offline, bis Sie es wieder einschalten.",
   "Your desktop could not ask for the password": "Ihr Desktop konnte nicht nach dem Passwort fragen",
   "Your desktop doesn't let programs see its monitors": "Ihr Desktop lässt Programme die Monitore nicht sehen",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Everyswitch kennt bisher nur die Einstellungen von GNOME, KDE Plasma und Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Ihr Desktop braucht es: {0} würde mit entfernt",
   "Your files": "Ihre Dateien",
   "Your system doesn't offer this": "Ihr System bietet das nicht an",

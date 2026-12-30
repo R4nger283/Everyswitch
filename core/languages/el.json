@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Είστε εκτός σύνδεσης μέχρι να το ενεργοποιήσετε ξανά.",
   "Your desktop could not ask for the password": "Η επιφάνεια εργασίας σας δεν μπόρεσε να ζητήσει τον κωδικό",
   "Your desktop doesn't let programs see its monitors": "Η επιφάνεια εργασίας σας δεν αφήνει τα προγράμματα να δουν τις οθόνες",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Προς το παρόν το Everyswitch γνωρίζει μόνο τις ρυθμίσεις των GNOME, KDE Plasma και Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Το χρειάζεται η επιφάνεια εργασίας σας: μαζί θα έφευγε και το {0}",
   "Your files": "Τα αρχεία σας",
   "Your system doesn't offer this": "Το σύστημά σας δεν το προσφέρει αυτό",

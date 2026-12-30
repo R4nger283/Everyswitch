@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Вы без интернета, пока снова это не включите.",
   "Your desktop could not ask for the password": "Ваш рабочий стол не смог запросить пароль",
   "Your desktop doesn't let programs see its monitors": "Ваш рабочий стол не показывает программам свои мониторы",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Пока Everyswitch знает только параметры GNOME, KDE Plasma и Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Это нужно вашему рабочему столу: вместе с этим удалится {0}",
   "Your files": "Ваши файлы",
   "Your system doesn't offer this": "В вашей системе этого нет",

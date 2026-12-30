@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Bạn không có mạng cho đến khi bật lại.",
   "Your desktop could not ask for the password": "Màn hình nền của bạn không hỏi được mật khẩu",
   "Your desktop doesn't let programs see its monitors": "Màn hình nền của bạn không cho chương trình xem các màn hình",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Hiện tại Everyswitch chỉ biết các cài đặt của GNOME, KDE Plasma và Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Màn hình nền của bạn cần nó: {0} cũng sẽ bị gỡ theo",
   "Your files": "Tệp của bạn",
   "Your system doesn't offer this": "Hệ thống của bạn không có mục này",

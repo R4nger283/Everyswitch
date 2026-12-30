@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "इसे फिर चालू करने तक आप ऑफ़लाइन हैं।",
   "Your desktop could not ask for the password": "आपका डेस्कटॉप पासवर्ड नहीं पूछ सका",
   "Your desktop doesn't let programs see its monitors": "आपका डेस्कटॉप प्रोग्राम को अपने मॉनिटर नहीं देखने देता",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "अभी Everyswitch केवल GNOME, KDE Plasma और Cinnamon की सेटिंग जानता है।",
   "Your desktop needs it: {0} would go with it": "आपके डेस्कटॉप को इसकी ज़रूरत है: {0} भी साथ चला जाएगा",
   "Your files": "आपकी फ़ाइलें",
   "Your system doesn't offer this": "आपके सिस्टम में यह नहीं है",

@@ -22,6 +22,8 @@ const DEPENDS = [
   "libayatana-appindicator3-1",
   // `gsettings` and `gio`, for the settings of the desktop and the trash.
   "libglib2.0-bin",
+  // Opens folders and pages of the internet.
+  "xdg-utils",
   // Asks for the password.
   "pkexec",
 ];

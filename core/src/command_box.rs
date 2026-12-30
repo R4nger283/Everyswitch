@@ -404,7 +404,13 @@ pub fn run(command: Command) -> Result<Option<String>> {
     match command {
         Command::Level { fader, level } => audio::set_level(&fader, level)?,
         Command::Mute { fader, muted } => audio::set_muted(&fader, muted)?,
-        Command::Brightness { percent } => display::set_control(None, Control::Brightness, percent),
+        Command::Brightness { percent } => {
+            display::set_control(None, Control::Brightness, percent);
+            // The monitors tell what they can do right after that.
+            if display::controls().iter().all(|monitor| monitor.brightness.is_none()) {
+                return Err(Error::new(t!("This screen does not let programs change its brightness.")));
+            }
+        }
         Command::Power { action } => power::run(action)?,
         Command::Schedule { action, seconds } => {
             power::schedule(action, seconds)?;

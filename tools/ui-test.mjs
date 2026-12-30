@@ -145,6 +145,15 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await look("suggestions");
   await window.press("Enter");
   await window.until("the page", () => document.querySelector("#page").dataset.page === "optimizer");
+  // Where no monitor can be dimmed the box has to say so.
+  if (!(await window.run(async () => (await window.__TAURI__.core.invoke("monitor_controls")).some((monitor) => monitor.brightness !== null)))) {
+    await window.press("k", { ctrl: true });
+    await window.until("the command box", () => document.querySelector("dialog.box[open]"));
+    await window.type("brightness 60");
+    await window.until("the suggestion", () => document.querySelector("#found [role=option]")?.textContent.includes("Brightness: 60"));
+    await window.press("Enter");
+    await window.until("why the brightness stays", () => document.querySelector(".message .text")?.textContent === "This screen does not let programs change its brightness.");
+  }
 
   // Undoing a change.
   await window.go("history");
@@ -184,6 +193,27 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   // The two ways out of a program don't wait for each other.
   await window.until("the answer", () => document.querySelector(".output").textContent.includes("42") && document.querySelector(".output .bad"));
   check("mistakes are red", (await text(window, ".output .bad")).includes("that is wrong"));
+  await window.until("the end", () => [...document.querySelectorAll("#page .console button")].find((one) => one.textContent.trim() === "Stop").hidden);
+  // Many lines must not hold up the window.
+  await window.run(() => {
+    window.longest = 0;
+    let before = performance.now();
+    window.ticking = setInterval(() => {
+      const now = performance.now();
+      window.longest = Math.max(window.longest, now - before);
+      before = now;
+    }, 20);
+    document.querySelector("#page .command").focus();
+  });
+  await window.type(onWindows ? "1..60000" : "seq 60000");
+  await window.press("Enter");
+  await window.until("the last of many lines", () => document.querySelector(".output").lastChild.textContent === "60000", 40);
+  const { longest, lines } = await window.run(() => {
+    clearInterval(window.ticking);
+    return { longest: window.longest, lines: document.querySelector(".output").childElementCount };
+  });
+  check(`many lines hold up the window for ${Math.round(longest)} ms`, longest < 1500);
+  check(`${lines} lines are kept`, lines === 3000);
 
   // Whoever switches the view before the first one has its data must not get that one after all.
   const quickly = async (page, tab, expected) => {

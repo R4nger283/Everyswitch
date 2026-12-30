@@ -715,6 +715,7 @@
   "You are offline until you turn it on again.": "Du är offline tills du slår på det igen.",
   "Your desktop could not ask for the password": "Din skrivbordsmiljö kunde inte fråga efter lösenordet",
   "Your desktop doesn't let programs see its monitors": "Din skrivbordsmiljö låter inte program se bildskärmarna",
+  "So far Everyswitch only knows the settings of GNOME, KDE Plasma and Cinnamon.": "Än så länge känner Everyswitch bara till inställningarna i GNOME, KDE Plasma och Cinnamon.",
   "Your desktop needs it: {0} would go with it": "Din skrivbordsmiljö behöver det: {0} skulle följa med",
   "Your files": "Dina filer",
   "Your system doesn't offer this": "Ditt system erbjuder inte det här",
