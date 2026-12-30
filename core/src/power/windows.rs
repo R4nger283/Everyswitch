@@ -3,7 +3,7 @@
 use std::path::Path;
 use std::sync::{Mutex, PoisonError};
 
-use windows::Win32::Foundation::{ERROR_NO_MORE_ITEMS, HANDLE, HLOCAL, LUID, LocalFree};
+use windows::Win32::Foundation::{ERROR_ENVVAR_NOT_FOUND, ERROR_NO_MORE_ITEMS, HANDLE, HLOCAL, LUID, LocalFree};
 use windows::Win32::Security::{
     AdjustTokenPrivileges, LUID_AND_ATTRIBUTES, LookupPrivilegeValueW, SE_PRIVILEGE_ENABLED, SE_SHUTDOWN_NAME,
     TOKEN_ADJUST_PRIVILEGES, TOKEN_PRIVILEGES, TOKEN_QUERY,
@@ -43,7 +43,12 @@ pub fn can_hibernate() -> bool {
 
 /// Restarts into the BIOS/UEFI screen.
 pub fn restart_to_firmware() -> Result<()> {
-    shutdown(&["/r", "/fw", "/t", "0"])
+    let restart = || shutdown(&["/r", "/fw", "/t", "0"]);
+    match restart() {
+        // On a computer where nobody did this before, Windows only makes the place for the wish, and fails.
+        Err(error) if error.code == ERROR_ENVVAR_NOT_FOUND.0 as i32 => restart(),
+        done => done,
+    }
 }
 
 fn suspend(hibernate: bool) -> Result<()> {
