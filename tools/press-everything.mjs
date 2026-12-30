@@ -7,7 +7,7 @@ import { join } from "node:path";
 /** Runs before the scripts of the page. A command that is not known as harmless here is never passed on. */
 export function standIn(core) {
   const READING = "ready watch_sound stop_sound watch_metrics stop_metrics monitors monitor_controls power_state programs program_state read_windows read_apps read_installed is_installed read_startup read_services drives cleanup_kinds read_network ping connections read_devices read_tweaks check_computer read_bloat read_input read_system_pages goes_with refresh_suggestions suggest";
-  const LINES = "set_autostart undo choose_audio_device keep_mode choose_plan set_timeout restart_to_firmware end_program end_process block_internet set_startup change_service set_service_start set_dns set_device set_tweak set_input remove_bloat turn_off_bloat";
+  const LINES = "set_autostart undo choose_audio_device keep_mode choose_plan set_timeout restart_to_firmware end_program end_process block_internet set_startup change_service set_service_start set_dns set_device set_tweak set_input remove_bloat turn_off_bloat make_restore_point";
   const [reading, lines] = [READING, LINES].map((names) => names.split(" "));
   window.harmless = reading;
   const asked = (window.asked = new Set());
@@ -32,7 +32,10 @@ export function standIn(core) {
     },
     change_settings: ({ change }) => (settings = { ...settings, ...change }),
     read_history: () => [line("A change"), { ...line("Another one", "2"), undone: true, canUndo: false }],
-    read_scenes: () => ["Gaming", "Night"].map((name) => ({ name, text: "Volume 30" })),
+    read_scenes: () => ["Gaming", "Night"].map((name, i) => ({ name, text: "Volume 30", when: { programs: i ? [] : [{ name: "Game", file: "game.exe" }], hours: null }, automatic: i ? "" : "Game", active: !i })),
+    read_shortcuts: () => [{ keys: "Ctrl+Alt+F8", title: "Microphone on or off", works: true }],
+    newer_version: () => ({ version: "9.9.9", canInstall: true }),
+    has_restore_points: () => true,
     schedule: ({ action, seconds }) => ({ action, time: Date.now() + seconds * 1000 }),
     cancel_schedule: () => true,
     // The first program can't be asked to close, the next one can.
@@ -125,6 +128,8 @@ async function press() {
         event(element, "input");
         await pause(20);
       }
+    } else if (element.matches(".keys")) {
+      element.dispatchEvent(new KeyboardEvent("keydown", { key: "F9", keyCode: 120, ctrlKey: true, altKey: true, bubbles: true }));
     } else if (element.matches("[type=text]")) {
       element.value ||= "test";
       event(element, "input");

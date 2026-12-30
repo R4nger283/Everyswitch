@@ -71,7 +71,8 @@ function madeUp(core, { icons, onLinux }) {
       setInterval(next, 1000);
     },
     monitor_controls: () => [{ device: "1", brightness: 70, contrast: 50 }],
-    read_scenes: () => ["Gaming", "Night"].map((name) => ({ name, text: "" })),
+    read_scenes: () => [["Gaming", ""], ["Night", "23:00 – 07:00"]].map(([name, automatic]) => ({ name, text: "", when: { programs: [], hours: null }, automatic, active: false })),
+    has_restore_points: () => true,
   };
 }
 

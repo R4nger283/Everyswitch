@@ -69,7 +69,8 @@ function lookForFaults() {
 async function withWindow(name, options, use) {
   known.add(name);
   if (parts && !parts.split(",").includes(name)) return;
-  const window = await openWindow({ exe: resolve(exe), ...options });
+  // GitHub has nothing to do with these tests.
+  const window = await openWindow({ exe: resolve(exe), ...options, settings: { lookForUpdates: false, ...options.settings } });
   const check = (what, fine) => void (fine || faults.push(`${name}: ${what}`));
   const look = async (view, { picture = true } = {}) => {
     for (const fault of await window.run(lookForFaults)) faults.push(`${name}, ${view}: ${fault}`);
@@ -161,6 +162,15 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await window.until("the scene", () => document.querySelector(".scene"));
   await settled(window);
   await look("desk with a scene");
+  // Then it comes by itself, because it is always that time.
+  await window.click("Let Evening come by itself");
+  await window.until("the question", () => document.querySelector("dialog.question[open]"));
+  await window.click("Every day at these hours", "dialog.question");
+  await window.run(() => ["0:00", "23:59"].forEach((time, i) => (document.querySelectorAll("dialog .time")[i].value = time)));
+  await look("scene by itself");
+  await window.click("Save", "dialog.question");
+  await window.until("the hours", () => document.querySelector("#page .automatic")?.textContent === "00:00 – 23:59");
+  await window.until("the scene that came by itself", () => document.querySelector('.scene[data-active="true"]'), 30);
   await window.click("Delete Evening");
   await window.until("the question", () => document.querySelector("dialog.question[open]"));
   await window.click("Delete", "dialog.question");
@@ -188,8 +198,19 @@ const use = () => withWindow("english", { port: 9391, settings: { language: "en"
   await quickly("installed", "Update", "Look for updates");
   await quickly("disk", "What takes up space", "Lists the largest folders and files first.");
 
-  // The licenses of others.
+  // Keys that work from anywhere, where the desktop allows it.
   await window.go("settings");
+  if (await window.run(() => Boolean(document.querySelector("#page .keys")))) {
+    await window.run(() => document.querySelector("#page .keys").dispatchEvent(new KeyboardEvent("keydown", { key: "F9", keyCode: 120, ctrlKey: true, altKey: true, shiftKey: true, bubbles: true })));
+    await window.click("Add", "#page .shortcut");
+    await window.until("the shortcut", () => document.querySelector("#page .row kbd")?.textContent === "Ctrl+Alt+Shift+F9");
+    check("the keys are free", !(await window.run(() => document.querySelector("#page .row .detail"))));
+    await look("shortcut");
+    await window.click("Delete Ctrl+Alt+Shift+F9");
+    await window.until("the end of the shortcut", () => !document.querySelector("#page .row kbd"));
+  }
+
+  // The licenses of others.
   await window.click("Open source licenses");
   await window.until("the licenses", () => document.querySelector("dialog.licenses[open] pre").textContent.includes("Permission is hereby granted"));
   await look("licenses");
@@ -297,6 +318,8 @@ function answersOfWindows(core) {
   return {
     start: async () => ({ ...(await core.invoke("start")), system: "windows" }),
     read_bloat: () => [app("News", "News, with ads"), app("Tips", "Explains Windows"), app("Copilot", "It has an uninstaller of its own", { uninstaller: "x" }), app("Phone Link", "Shows the messages and pictures of your phone", { recommended: false })],
+    has_restore_points: () => true,
+    make_restore_point: () => (window.asked.push("restore point"), line("There is a restore point of today")),
     async remove_bloat({ id }) {
       window.asked.push(id);
       if (id === "Tips") throw { code: 5, message: "Windows could not remove it" };
@@ -329,7 +352,8 @@ const debloat = () => withWindow("debloat", { port: 9396, settings: { language: 
   await window.until("the end", () => document.querySelector(".message.bad"));
   const states = await window.run(() => [...document.querySelectorAll("#page .state")].map((state) => state.textContent).join());
   check(`says what came of it: ${states}`, states === "Removed,,");
-  check("asks for each of them", (await window.run(() => window.asked.join())) === "News,Tips");
+  check("asks for each of them", (await window.run(() => window.asked.join())) === "restore point,News,Tips");
+  check("one restore point is enough", await window.run(() => !document.querySelector("#page .restore input").checked));
 
   await window.click("Ads and tracking", "#page .tabs");
   await window.until("the switches", () => document.querySelectorAll("#page [role=switch]").length === 3);
@@ -392,8 +416,8 @@ const inLanguages = (share) => withWindow(`languages-${share + 1}`, { port: 9397
   }
 });
 
-// The command box and the timer at the bottom belong to no page; they are used above.
-const everything = () => withWindow("everything", { port: 9395, settings: { language: "en", theme: "dark", page: "desk" }, pretend: standIn }, (window, { check }) => pressEverything(window, { pages: PAGES, elsewhere: ["run_suggestion", "cancel_schedule"], check }));
+// The command box and the timer at the bottom belong to no page. They are used above, like the restore point.
+const everything = () => withWindow("everything", { port: 9395, settings: { language: "en", theme: "dark", page: "desk" }, pretend: standIn }, (window, { check }) => pressEverything(window, { pages: PAGES, elsewhere: ["run_suggestion", "cancel_schedule", "make_restore_point"], check }));
 
 const started = Date.now();
 // Few at a time, so that a small computer can keep up.

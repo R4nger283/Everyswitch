@@ -35,7 +35,7 @@ const TYPING = [
 ];
 
 const INSIDE = [
-  ['A mixing desk', 'Every program that makes sound has its own fader. If you have a setup you like, say for gaming, save it as a scene and bring it back with one click.'],
+  ['A mixing desk', 'Every program that makes sound has its own fader. If you have a setup you like, say for gaming, save it as a scene and bring it back with one click. It can also come by itself while a game is running, or every night at 11.'],
   ['Screen', "Brightness, contrast, resolution and refresh rate. If you don't confirm a new resolution within 15 seconds, the old one comes back."],
   ['Power', 'Shut down, restart, sleep or lock, now or later. The power plan is there too.'],
   ['Optimizer', 'Finds out what slows the computer down. Nothing changes until you press a button.'],
@@ -195,7 +195,7 @@ const page = `<!doctype html>
 </section>
 <section class="typing cream">${ridge(11, ...CREAM)}
   <div class="side">
-    <div><h2>Just type it</h2><p>Press Ctrl+K and write what you want. You don't have to know which page it's on.</p><p>In the settings you can turn on Ctrl+Alt+K, which opens this box from any program.</p></div>
+    <div><h2>Just type it</h2><p>Press Ctrl+K and write what you want. You don't have to know which page it's on.</p><p>In the settings you can turn on Ctrl+Alt+K, which opens this box from any program, and pick more keys, for example to mute your microphone.</p></div>
     <img class="window" src="img/command-box.webp" width="1740" height="1140" loading="lazy" alt="Typing “shut down in 45 min” into the command box of Everyswitch">
   </div>
   <ul>${TYPING.map(([what, more, draw]) => `<li>${drawing(draw(), { box: [440, 380] })}<div><b>${escape(what)}</b><span>${escape(more)}</span></div></li>`).join('')}</ul>
@@ -212,13 +212,13 @@ const page = `<!doctype html>
   <div><h2>Windows will warn you</h2><p>You will probably see an “unknown publisher” message. Getting rid of it takes a paid certificate and I don't have one.</p><ol><li>Click <b>More info</b>.</li><li>Then click <b>Run anyway</b>.</li></ol></div>
 </div></section>
 <section class="two mint">${ridge(23, ...MINT)}<div class="columns">
-  <div><h2>Nothing about you is collected</h2><p>There's no account. The Network page pings your router and 1.1.1.1 while it's open, and looking for updates asks the package manager of your system.</p><p>It's free, and the source code is on <a href="${REPO}">GitHub</a>.</p></div>
+  <div><h2>Nothing about you is collected</h2><p>There's no account. Once a day Everyswitch asks GitHub whether there's a newer version, and you can turn that off. The Network page pings your router and 1.1.1.1 while it's open, and looking for updates asks the package manager of your system.</p><p>It's free, and the source code is on <a href="${REPO}">GitHub</a>.</p></div>
   <div><h2>What doesn't work yet</h2><p>On Windows, brightness only works on monitors that programs can talk to. The built-in screen of a laptop doesn't work yet.</p></div>
 </div></section>
 <section class="end">
   <canvas class="wall" style="clip-path:${peaks(59)}" aria-hidden="true"></canvas>
   <div class="columns">
-    <div class="words"><h2>Something will break</h2><p>This is the first version. When something breaks, <a href="${REPO}/issues">tell me here</a>.</p><a class="go" href="${SETUP}"><span>Download for Windows</span></a><p class="last" aria-live="polite" data-texts="${escape(JSON.stringify({ on: 'Turn off the light when you leave.', off: 'Thanks. Good night.' }))}">Turn off the light when you leave.</p></div>
+    <div class="words"><h2>Something will break</h2><p>Everyswitch is still new. When something breaks, <a href="${REPO}/issues">tell me here</a>.</p><a class="go" href="${SETUP}"><span>Download for Windows</span></a><p class="last" aria-live="polite" data-texts="${escape(JSON.stringify({ on: 'Turn off the light when you leave.', off: 'Thanks. Good night.' }))}">Turn off the light when you leave.</p></div>
     <div class="toy">${drawing(lever(1), { view: { lift: 0.42 }, box: [600, 560] })}<label><input type="checkbox" role="switch" checked>Light at the end of the page</label></div>
   </div>
 </section>
